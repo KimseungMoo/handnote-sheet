@@ -38,11 +38,17 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
   });
 
   useEffect(() => {
-    if (isOpen) {
-      setDraft(config);
-      setTestState({ status: 'idle', message: '' });
-    }
-  }, [isOpen, config]);
+    if (!isOpen) return;
+    setDraft(config);
+    setTestState({ status: 'idle', message: '' });
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, config, onClose]);
 
   useEffect(() => {
     if (!isOpen || draft.provider !== 'agy') return;
@@ -115,7 +121,17 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
   };
 
   return (
-    <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="model-modal-title">
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="model-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+    >
       <div className="modal-panel">
         <div className="modal-header">
           <h2 id="model-modal-title" className="modal-title">

@@ -1,6 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { InputNoteItem, SheetThemeId } from '../types';
 import { SHEET_THEMES, getSheetThemeMeta } from '../lib/themes';
+import { createSampleReviewDeck } from '../lib/sampleDeck';
+import { NoteSheetView } from './NoteSheetView';
 
 interface InputWorkspaceProps {
   items: InputNoteItem[];
@@ -44,9 +46,22 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
+  const [isPreviewModalOpen, setIsPreviewModalOpen] = useState(false);
   const [textDraft, setTextDraft] = useState('');
   const [localError, setLocalError] = useState('');
   const selectedThemeMeta = getSheetThemeMeta(defaultTheme);
+  const previewSampleData = useMemo(() => createSampleReviewDeck()[0].data, []);
+
+  useEffect(() => {
+    if (!isPreviewModalOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsPreviewModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isPreviewModalOpen]);
 
   const handleFiles = async (fileList: FileList | File[], inputEl?: HTMLInputElement | null) => {
     if (isGenerating || isImporting) return;
@@ -107,7 +122,16 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
         <div className="input-grid">
           <div className="input-column-primary">
             <div className="field-block">
-              <span className="field-label">기본 시트 양식 (리뷰 단계에서 언제든 5종 전환 가능)</span>
+              <div className="theme-field-header">
+                <span className="field-label">기본 시트 양식 (리뷰 단계에서 언제든 5종 전환 가능)</span>
+                <button
+                  type="button"
+                  className="text-link-btn"
+                  onClick={() => setIsPreviewModalOpen(true)}
+                >
+                  시안 크게 보기
+                </button>
+              </div>
               <div className="theme-strip" role="radiogroup" aria-label="기본 시트 시안 선택">
                 {SHEET_THEMES.map((theme) => {
                   const isActive = defaultTheme === theme.id;
@@ -128,6 +152,26 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
                 })}
               </div>
               <p className="field-help">{selectedThemeMeta.name} : {selectedThemeMeta.summary}</p>
+              <button
+                type="button"
+                className="theme-live-preview"
+                style={{ backgroundColor: selectedThemeMeta.exportBg }}
+                onClick={() => setIsPreviewModalOpen(true)}
+                aria-label={`${selectedThemeMeta.name} 시안 미리보기 크게 열기`}
+              >
+                <div className="theme-live-preview-stage" aria-hidden="true">
+                  <NoteSheetView
+                    sheet={previewSampleData}
+                    theme={defaultTheme}
+                    includeDiagram={true}
+                    sheetNumber={1}
+                    totalSheets={1}
+                  />
+                </div>
+                <span className="theme-live-preview-badge">
+                  {selectedThemeMeta.badge} 미리보기 · 눌러서 크게 보기
+                </span>
+              </button>
             </div>
 
             <div className="field-block">
@@ -384,6 +428,70 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
           </aside>
         </div>
       </section>
+
+      {isPreviewModalOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="theme-preview-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setIsPreviewModalOpen(false);
+            }
+          }}
+        >
+          <div className="modal-panel is-preview-modal">
+            <div className="modal-header">
+              <div>
+                <h2 id="theme-preview-modal-title" className="modal-title">
+                  시안 미리보기 · {selectedThemeMeta.name}
+                </h2>
+                <p className="field-help">{selectedThemeMeta.summary}</p>
+              </div>
+              <button
+                type="button"
+                className="text-link-btn"
+                onClick={() => setIsPreviewModalOpen(false)}
+              >
+                닫기
+              </button>
+            </div>
+
+            <div className="theme-strip" role="radiogroup" aria-label="미리보기 시안 전환">
+              {SHEET_THEMES.map((theme) => {
+                const isActive = defaultTheme === theme.id;
+                return (
+                  <button
+                    key={theme.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={isActive}
+                    className={isActive ? 'theme-option is-active' : 'theme-option'}
+                    onClick={() => onDefaultThemeChange(theme.id)}
+                  >
+                    <span className="theme-option-badge">{theme.badge}</span>
+                    <span className="theme-option-name">{theme.shortLabel}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div
+              className="theme-modal-canvas"
+              style={{ backgroundColor: selectedThemeMeta.exportBg }}
+            >
+              <NoteSheetView
+                sheet={previewSampleData}
+                theme={defaultTheme}
+                includeDiagram={true}
+                sheetNumber={1}
+                totalSheets={1}
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 };

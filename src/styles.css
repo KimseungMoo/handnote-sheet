@@ -257,6 +257,63 @@ button:disabled {
 }
 
 /* Default Theme Strip (InputWorkspace) */
+.theme-field-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.theme-live-preview {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 210px;
+  margin-top: 6px;
+  padding: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.theme-live-preview:hover {
+  border-color: var(--ink);
+  box-shadow: 0 6px 18px rgba(22, 38, 62, 0.08);
+}
+
+.theme-live-preview-stage {
+  width: 820px;
+  transform: scale(0.56);
+  transform-origin: top left;
+  pointer-events: none;
+}
+
+.theme-live-preview::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 56px;
+  background: linear-gradient(to bottom, rgba(22, 38, 62, 0), rgba(22, 38, 62, 0.24));
+  pointer-events: none;
+}
+
+.theme-live-preview-badge {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 2;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background-color: rgba(22, 38, 62, 0.86);
+  color: #faf8f3;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
 .theme-strip {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -1000,6 +1057,18 @@ button:disabled {
   display: flex;
   flex-direction: column;
   gap: 16px;
+}
+
+.modal-panel.is-preview-modal {
+  max-width: 920px;
+}
+
+.theme-modal-canvas {
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  overflow: auto;
+  max-height: 68dvh;
 }
 
 .modal-header {
