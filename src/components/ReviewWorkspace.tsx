@@ -151,18 +151,32 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
               .filter(Boolean)
               .join(' ');
             return (
-              <button
-                key={item.id}
-                type="button"
-                role="tab"
-                aria-selected={isSelected}
-                className={tabClass}
-                onClick={() => onSelectSheet(item.id)}
-              >
-                <span className="sheet-tab-num">{idx + 1}.</span>
-                <span className="sheet-tab-name">{item.data.title}</span>
-                {item.excluded && <span className="sheet-tab-excluded-tag">제외</span>}
-              </button>
+              <div key={item.id} className="sheet-tab-group">
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  className={tabClass}
+                  onClick={() => onSelectSheet(item.id)}
+                >
+                  <span className="sheet-tab-num">{idx + 1}.</span>
+                  <span className="sheet-tab-name">{item.data.title}</span>
+                  {item.excluded && <span className="sheet-tab-excluded-tag">제외</span>}
+                </button>
+                <button
+                  type="button"
+                  className={item.excluded ? 'sheet-tab-toggle is-excluded' : 'sheet-tab-toggle'}
+                  title={item.excluded ? '이 페이지 다시 포함' : '이 페이지 저장에서 제외'}
+                  aria-label={
+                    item.excluded
+                      ? `${idx + 1}번 페이지 다시 포함`
+                      : `${idx + 1}번 페이지 저장에서 제외`
+                  }
+                  onClick={() => onToggleExcludeSheet(item.id, !item.excluded)}
+                >
+                  {item.excluded ? '+' : '×'}
+                </button>
+              </div>
             );
           })}
         </div>
@@ -357,6 +371,44 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
 
           <div className="sidebar-section">
             <h2 className="sidebar-heading">최종 리뷰 후 다운로드</h2>
+
+            {sheets.length > 1 && (
+              <div className="field-block">
+                <div className="export-pages-header">
+                  <span className="field-label">
+                    저장할 페이지 ({includedSheets.length}/{sheets.length})
+                  </span>
+                  {excludedCount > 0 && (
+                    <button
+                      type="button"
+                      className="text-link-btn"
+                      onClick={() => {
+                        sheets.forEach((s) => {
+                          if (s.excluded) onToggleExcludeSheet(s.id, false);
+                        });
+                      }}
+                    >
+                      전체 포함
+                    </button>
+                  )}
+                </div>
+                <ul className="export-page-checklist" aria-label="저장할 페이지 선택">
+                  {sheets.map((item, idx) => (
+                    <li key={`chk-${item.id}`} className="export-page-check-item">
+                      <label className={item.excluded ? 'export-page-check-label is-excluded' : 'export-page-check-label'}>
+                        <input
+                          type="checkbox"
+                          checked={!item.excluded}
+                          onChange={(e) => onToggleExcludeSheet(item.id, !e.target.checked)}
+                        />
+                        <span className="export-page-check-num">{idx + 1}.</span>
+                        <span className="export-page-check-title">{item.data.title}</span>
+                      </label>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             <div className="field-block">
               <span className="field-label">저장 형식</span>
