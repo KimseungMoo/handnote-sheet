@@ -24,3 +24,4 @@
 - **타입체크 및 빌드 (`npm run build`)**: `tsc --noEmit && vite build` 오류 없이 통과.
 - **브라우저 시각 검수 (`vite preview` + `chrome-devtools`)**: `1440x900` 데스크톱 입력·리뷰·시각화 제외·원본 나란히 보기·설정 모달 및 `390x844` 모바일 화면을 캡처해 가로 넘침(`scrollWidth === innerWidth`) 없음, 최소 폰트 크기 14px, 콘솔 에러·경고 0건을 확인했다.
 - **교차 코드 리뷰 (`cross-review.sh`)**: 공급자 변경 시 API 키 초기화(P1), 배치 생성 실패 시 완료 시트 보존(P2), 생성 중 파일 추가 잠금(P2), iOS/iPadOS 공유 시트용 별도 사용자 제스처 버튼 분리(P2) 지적 4건을 모두 반영한 뒤 재테스트·재빌드를 완료했다.
+- **맥북에어 로컬 배포 스크립트 추가 및 검증**: `~/Documents/GitHub/handnote-sheet`로 경로를 이전하고 `install.sh`(`127.0.0.1:18765` 루프백 전용 바인딩, 포트 점유 사전 검증으로 기존 서비스 보호, `LaunchAgent` 및 `~/Applications/필기결.app` 설치)와 `uninstall.sh`를 추가했다. 교차 코드 리뷰에서 지적된 평문 HTTP `--lan` 노출(P1)을 제거해 루프백 전용으로 고정하고, 새 포트 점유 시 기존 `LaunchAgent`가 중단되지 않도록 `bootout` 이전 포트 검증을 적용했다. `bash -n`, 설치 직후 HTTP 200 응답 및 매니페스트 응답 확인, 제거 후 포트 종료까지 실증했다.

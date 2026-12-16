@@ -1,6 +1,47 @@
 # 필기결
 
-아이패드 노트 앱이나 종이 노트에서 급히 적은 손필기(이미지, PDF)와 텍스트 메모를 한 번에 입력해, 코넬 노트 형식의 깔끔한 시각 요약 시트로 정리해 주는 정적 웹 앱(PWA)입니다.
+아이패드 노트 앱이나 종이 노트에서 급히 적은 손필기(이미지, PDF)와 텍스트 메모를 한 번에 입력해, 코넬 노트 형식의 깔끔한 시각 요약 시트로 정리해 주는 로컬 정적 웹 앱(PWA)입니다.
+
+## 맥북에어 로컬 설치 및 실행
+
+별도 서버나 로그인 없이 맥북에어 로컬에 설치해 로그인 시 자동 실행할 수 있습니다. 설치 시 정적 빌드 결과물을 `~/Library/Application Support/handnote-sheet/site`에 배포하므로 설치 후 다운로드한 임시 폴더를 지워도 동작합니다.
+
+### 방법 1: Git 없이 바로 설치
+
+```bash
+curl -fL https://github.com/KimseungMoo/handnote-sheet/archive/refs/heads/main.tar.gz | tar -xz
+cd handnote-sheet-main
+bash install.sh
+```
+
+### 방법 2: Git 클론 후 설치 및 업데이트
+
+```bash
+git clone https://github.com/KimseungMoo/handnote-sheet.git
+cd handnote-sheet
+bash install.sh
+```
+
+업데이트할 때는 저장소 폴더에서 `git pull && bash install.sh`를 실행하면 됩니다.
+
+### 설치 스크립트 동작 및 옵션
+
+- 기본 실행(`bash install.sh`):
+  - `npm ci`(또는 `npm install`) 및 `npm run build` 실행
+  - `~/Library/LaunchAgents/local.handnote-sheet.plist` 등록 및 `127.0.0.1:18765` 로컬 서버 시작
+  - Spotlight 및 `~/Applications/필기결.app` 런처 설치 후 브라우저에서 `http://127.0.0.1:18765/` 열기
+- 선택 옵션:
+  - `--port <포트>`: 기본 포트 `18765` 대신 다른 포트 지정 (`1024~65535`)
+  - `--no-open`: 설치 후 브라우저 자동 열기 생략
+- 보안 참고: 브라우저 로컬 저장소에 API 키를 보관하므로 로컬 서버는 항상 루프백(`127.0.0.1`)에만 열립니다. 아이패드에서 쓰려면 평문 HTTP LAN 노출 대신 GitHub Pages 등 HTTPS 정적 호스팅이나 Tailscale Serve 같은 HTTPS 터널로 연결하세요.
+
+### 제거
+
+```bash
+bash uninstall.sh
+```
+
+`LaunchAgent`, `~/Library/Application Support/handnote-sheet`, `~/Applications/필기결.app`을 모두 정리합니다.
 
 ## 주요 기능
 
@@ -11,18 +52,16 @@
 - **PDF 통합·개별 저장 및 PNG 내보내기**: 최종 리뷰 후 `PDF 문서` 또는 `PNG 이미지`로 내려받습니다. `PDF 문서` 선택 시 **하나의 PDF로 통합** 옵션이 기본으로 켜져 있으며, 끄면 시트별 개별 PDF 파일로 각각 저장됩니다.
 - **브라우저 직접 모델 연결**: 별도 백엔드 없이 기기 브라우저(`localStorage` 또는 탭 종료 시 지워지는 `sessionStorage`)에 API 키를 보관하고 Google Gemini, Anthropic Claude, OpenAI 호환 API를 직접 호출합니다.
 
-## 로컬 실행 및 확인
+## 개발 모드 실행 및 테스트
 
 ```bash
 npm install
 npm run dev
 ```
 
-프로덕션 빌드 및 단위 테스트:
+단위 테스트 및 프로덕션 빌드 검증:
 
 ```bash
 npm test
 npm run build
 ```
-
-아이패드에서 바로 쓰려면 `dist/` 정적 빌드 결과물을 GitHub Pages 등 HTTPS 정적 호스팅에 올린 뒤 사파리에서 `공유 -> 홈 화면에 추가`로 설치해 사용할 수 있습니다.
