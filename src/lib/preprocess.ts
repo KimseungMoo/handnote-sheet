@@ -28,62 +28,118 @@ function readBlobAsDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-async function compressImageFile(file: File): Promise<string> {
-  const objectUrl = URL.createObjectURL(file);
-  try {
-    const img = await loadImageElement(objectUrl);
-    const scale = Math.min(1, MAX_LONG_EDGE / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
-    const width = Math.max(1, Math.round(img.naturalWidth * scale));
-    const height = Math.max(1, Math.round(img.naturalHeight * scale));
-
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      return readBlobAsDataUrl(file);
+async function readBlobAsUint8Array(blob: Blob): Promise<Uint8Array> {
+  if (typeof blob.arrayBuffer === 'function') {
+    try {
+      return new Uint8Array(await blob.arrayBuffer());
+    } catch {
+      // Fallback to FileReader for iPadOS/Safari transient File handle issues
     }
+  }
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (reader.result instanceof ArrayBuffer) {
+        resolve(new Uint8Array(reader.result));
+      } else {
+        reject(new Error('파일 바이너리를 읽지 못했습니다.'));
+      }
+    };
+    reader.onerror = () => reject(new Error('파일을 읽지 못했습니다.'));
+    reader.readAsArrayBuffer(blob);
+  });
+}
+
+async function compressImageFile(file: File): Promise<string> {
+  let img: HTMLImageElement | null = null;
+  let objectUrl = '';
+  try {
+    objectUrl = URL.createObjectURL(file);
+    img = await loadImageElement(objectUrl);
+  } catch {
+    const fallbackDataUrl = await readBlobAsDataUrl(file);
+    try {
+      img = await loadImageElement(fallbackDataUrl);
+    } catch {
+      if (fallbackDataUrl.startsWith('data:image/')) {
+        return fallbackDataUrl;
+      }
+      throw new Error(`이미지를 불러오지 못했습니다: ${file.name}`);
+    }
+  } finally {
+    if (objectUrl) {
+      URL.revokeObjectURL(objectUrl);
+    }
+  }
+
+  const scale = Math.min(1, MAX_LONG_EDGE / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+  const width = Math.max(1, Math.round(img.naturalWidth * scale));
+  const height = Math.max(1, Math.round(img.naturalHeight * scale));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) {
+    return readBlobAsDataUrl(file);
+  }
+  try {
     ctx.fillStyle = '#FFFFFF';
     ctx.fillRect(0, 0, width, height);
     ctx.drawImage(img, 0, 0, width, height);
     return canvas.toDataURL('image/jpeg', JPEG_QUALITY);
   } finally {
-    URL.revokeObjectURL(objectUrl);
+    canvas.width = 0;
+    canvas.height = 0;
   }
 }
 
-async function renderPdfToItems(file: File): Promise<InputNoteItem[]> {
-  const pdfjsLib = await import('pdfjs-dist');
-  const workerModule = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+async function renderPdfBytesToItems(fileName: string, pdfBytes: Uint8Array): Promise<InputNoteItem[]> {
+  // iPadOS Safari 호환을 위해 legacy 빌드와 워커를 사용합니다.
+  const pdfjsLib = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const workerModule = await import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url');
   pdfjsLib.GlobalWorkerOptions.workerSrc = workerModule.default;
 
-  const buffer = await file.arrayBuffer();
-  const pdf = await pdfjsLib.getDocument({ data: buffer }).promise;
+  const loadingTask = pdfjsLib.getDocument({ data: pdfBytes });
+  const pdf = await loadingTask.promise;
   const items: InputNoteItem[] = [];
 
-  for (let pageNo = 1; pageNo <= pdf.numPages; pageNo += 1) {
-    const page = await pdf.getPage(pageNo);
-    const baseViewport = page.getViewport({ scale: 1 });
-    const scale = Math.min(2, MAX_LONG_EDGE / Math.max(baseViewport.width || 1, baseViewport.height || 1));
-    const viewport = page.getViewport({ scale });
+  try {
+    for (let pageNo = 1; pageNo <= pdf.numPages; pageNo += 1) {
+      const page = await pdf.getPage(pageNo);
+      const baseViewport = page.getViewport({ scale: 1 });
+      const scale = Math.min(2, MAX_LONG_EDGE / Math.max(baseViewport.width || 1, baseViewport.height || 1));
+      const viewport = page.getViewport({ scale });
 
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(viewport.width));
-    canvas.height = Math.max(1, Math.round(viewport.height));
-    const ctx = canvas.getContext('2d');
-    if (!ctx) {
-      throw new Error('PDF 페이지 캔버스를 생성하지 못했습니다.');
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(viewport.width));
+      canvas.height = Math.max(1, Math.round(viewport.height));
+      const ctx = canvas.getContext('2d');
+      if (!ctx) {
+        page.cleanup();
+        throw new Error('PDF 페이지 캔버스를 생성하지 못했습니다.');
+      }
+
+      try {
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+        const dataUrl = canvas.toDataURL('image/jpeg', JPEG_QUALITY);
+        items.push({
+          id: makeId('pdf'),
+          kind: 'pdf-page',
+          label: pdf.numPages > 1 ? `${fileName} (${pageNo}/${pdf.numPages}쪽)` : fileName,
+          imageDataUrl: dataUrl,
+          sourceMeta: `PDF ${pageNo}/${pdf.numPages}페이지`,
+        });
+      } finally {
+        page.cleanup();
+        canvas.width = 0;
+        canvas.height = 0;
+      }
     }
-
-    await page.render({ canvasContext: ctx, viewport, canvas }).promise;
-    const dataUrl = canvas.toDataURL('image/jpeg', JPEG_QUALITY);
-    items.push({
-      id: makeId('pdf'),
-      kind: 'pdf-page',
-      label: pdf.numPages > 1 ? `${file.name} (${pageNo}/${pdf.numPages}쪽)` : file.name,
-      imageDataUrl: dataUrl,
-      sourceMeta: `PDF ${pageNo}/${pdf.numPages}페이지`,
-    });
+  } finally {
+    await pdf.destroy();
   }
 
   return items;
@@ -93,31 +149,43 @@ async function renderPdfToItems(file: File): Promise<InputNoteItem[]> {
  * 업로드한 이미지·PDF 파일 목록을 전처리된 다중 필기 입력 항목으로 변환합니다.
  */
 export async function filesToInputItems(files: File[]): Promise<InputNoteItem[]> {
-  const collected: InputNoteItem[] = [];
+  // iPadOS Safari에서 비동기 import 중 File 핸들이 무효화되지 않도록 PDF 바이트를 먼저 메모리에 확보합니다.
+  const prepared: Array<
+    | { kind: 'pdf'; name: string; bytes: Uint8Array }
+    | { kind: 'image'; file: File }
+  > = [];
 
   for (const file of files) {
-    const lowerName = file.name.toLowerCase();
+    const lowerName = (file.name || '').toLowerCase();
     const isPdf = file.type === 'application/pdf' || lowerName.endsWith('.pdf');
     const isImage =
       file.type.startsWith('image/') ||
-      /\.(png|jpe?g|webp|gif|bmp|heic)$/i.test(lowerName);
+      /\.(png|jpe?g|webp|gif|bmp|heic|heif)$/i.test(lowerName);
 
     if (isPdf) {
-      const pages = await renderPdfToItems(file);
+      const bytes = await readBlobAsUint8Array(file);
+      prepared.push({ kind: 'pdf', name: file.name || '필기.pdf', bytes });
+    } else if (isImage) {
+      prepared.push({ kind: 'image', file });
+    }
+  }
+
+  const collected: InputNoteItem[] = [];
+  for (const entry of prepared) {
+    if (entry.kind === 'pdf') {
+      const pages = await renderPdfBytesToItems(entry.name, entry.bytes);
       collected.push(...pages);
       continue;
     }
 
-    if (isImage) {
-      const dataUrl = await compressImageFile(file);
-      collected.push({
-        id: makeId('img'),
-        kind: 'image',
-        label: file.name || '붙여넣은 필기 이미지',
-        imageDataUrl: dataUrl,
-        sourceMeta: '이미지 필기',
-      });
-    }
+    const dataUrl = await compressImageFile(entry.file);
+    collected.push({
+      id: makeId('img'),
+      kind: 'image',
+      label: entry.file.name || '붙여넣은 필기 이미지',
+      imageDataUrl: dataUrl,
+      sourceMeta: '이미지 필기',
+    });
   }
 
   return collected;

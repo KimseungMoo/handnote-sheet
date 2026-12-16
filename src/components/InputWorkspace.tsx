@@ -43,19 +43,26 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
+  const [isImporting, setIsImporting] = useState(false);
   const [textDraft, setTextDraft] = useState('');
   const [localError, setLocalError] = useState('');
   const selectedThemeMeta = getSheetThemeMeta(defaultTheme);
 
-  const handleFiles = async (fileList: FileList | File[]) => {
-    if (isGenerating) return;
+  const handleFiles = async (fileList: FileList | File[], inputEl?: HTMLInputElement | null) => {
+    if (isGenerating || isImporting) return;
     const arr = Array.from(fileList);
     if (arr.length === 0) return;
     setLocalError('');
+    setIsImporting(true);
     try {
       await onAddFiles(arr);
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : '파일을 처리하지 못했습니다.');
+    } finally {
+      setIsImporting(false);
+      if (inputEl) {
+        inputEl.value = '';
+      }
     }
   };
 
@@ -171,12 +178,13 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
                 type="file"
                 accept="image/*,.pdf,application/pdf"
                 multiple
-                disabled={isGenerating}
-                hidden
+                disabled={isGenerating || isImporting}
+                className="sr-only-input"
+                onClick={(e) => e.stopPropagation()}
                 onChange={(e) => {
-                  if (e.target.files) {
-                    void handleFiles(e.target.files);
-                    e.target.value = '';
+                  const inputEl = e.currentTarget;
+                  if (inputEl.files && inputEl.files.length > 0) {
+                    void handleFiles(inputEl.files, inputEl);
                   }
                 }}
               />
@@ -207,6 +215,17 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
                 아이패드 노트+ Split View 드래그, 사진 앱 선택, 클립보드 붙여넣기(⌘V) 모두 지원
               </p>
             </div>
+
+            {isImporting && (
+              <p className="progress-note" role="status">
+                선택한 파일을 불러와 정리하는 중...
+              </p>
+            )}
+            {localError && (
+              <p className="inline-error" role="alert">
+                {localError}
+              </p>
+            )}
 
             <div className="text-note-composer">
               <div className="composer-header">
