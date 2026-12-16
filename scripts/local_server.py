@@ -16,10 +16,11 @@ import subprocess
 import sys
 import threading
 import time
+from typing import Union
 
 TAILSCALE_V4_NET = ipaddress.ip_network("100.64.0.0/10")
 TAILSCALE_V6_NET = ipaddress.ip_network("fd7a:115c:a1e0::/48")
-IPAddr = ipaddress.IPv4Address | ipaddress.IPv6Address
+IPAddr = Union[ipaddress.IPv4Address, ipaddress.IPv6Address]
 
 _CACHE_LOCK = threading.Lock()
 _CACHED_TS_IPS: frozenset[IPAddr] = frozenset()
