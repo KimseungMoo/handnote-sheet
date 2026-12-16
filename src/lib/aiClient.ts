@@ -1,4 +1,10 @@
-import { InputNoteItem, ModelConfig, SheetThemeId, SummarySheetData } from '../types';
+import {
+  InputNoteItem,
+  ModelConfig,
+  SheetThemeId,
+  SubscriptionStatus,
+  SummarySheetData,
+} from '../types';
 import { buildThemeConceptSvg, hasDrawableSvgPrimitives, sanitizeSvgMarkup } from './svgSketch';
 import { DEFAULT_SHEET_THEME } from './themes';
 
@@ -194,8 +200,9 @@ function normalizeBaseUrl(baseUrl: string, fallback: string): string {
 async function readErrorMessage(response: Response): Promise<string> {
   try {
     const text = await response.text();
-    const parsed = JSON.parse(text) as { error?: { message?: string }; message?: string };
-    return parsed?.error?.message || parsed?.message || `HTTP ${response.status}`;
+    const parsed = JSON.parse(text) as { error?: string | { message?: string }; message?: string };
+    const errorField = typeof parsed?.error === 'string' ? parsed.error : parsed?.error?.message;
+    return errorField || parsed?.message || `HTTP ${response.status}`;
   } catch {
     return `HTTP ${response.status}`;
   }
@@ -345,17 +352,79 @@ async function callOpenAiCompatible(
   return text;
 }
 
+function resolveSubscriptionEndpoint(baseUrl: string, path: string): string {
+  const trimmed = baseUrl.trim().replace(/\/+$/, '');
+  return trimmed ? `${trimmed}${path}` : path;
+}
+
+/**
+ * 로컬 서버의 Antigravity 구독 AI 브릿지 가용 여부와 모델 목록을 조회합니다.
+ */
+export async function fetchSubscriptionStatus(baseUrl = ''): Promise<SubscriptionStatus> {
+  const endpoint = resolveSubscriptionEndpoint(baseUrl, '/api/subscription/status');
+  const res = await fetch(endpoint, { method: 'GET', cache: 'no-store' });
+  const contentType = res.headers.get('content-type') || '';
+  if (!res.ok || !contentType.toLowerCase().includes('application/json')) {
+    throw new Error('로컬 서버 환경이 아니거나 구독 AI 브릿지를 사용할 수 없습니다.');
+  }
+  const parsed = (await res.json()) as Partial<SubscriptionStatus>;
+  return {
+    available: Boolean(parsed.available),
+    provider: 'agy',
+    defaultModel: typeof parsed.defaultModel === 'string' && parsed.defaultModel ? parsed.defaultModel : 'gemini-4-neon-medium',
+    models: Array.isArray(parsed.models) ? parsed.models : [],
+    warning: typeof parsed.warning === 'string' ? parsed.warning : undefined,
+    error: typeof parsed.error === 'string' ? parsed.error : undefined,
+  };
+}
+
+async function callAgySubscription(
+  config: ModelConfig,
+  userPrompt: string,
+  imageDataUrl?: string,
+  mode: 'generate' | 'test' = 'generate'
+): Promise<string> {
+  const endpoint = resolveSubscriptionEndpoint(config.baseUrl, '/api/subscription/generate');
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      model: config.model.trim(),
+      systemInstruction: mode === 'generate' ? SYSTEM_INSTRUCTION : '',
+      userPrompt,
+      imageDataUrl: imageDataUrl ?? null,
+      mode,
+    }),
+  });
+
+  if (!res.ok) {
+    const detail = await readErrorMessage(res);
+    throw new Error(`구독 AI 호출 실패: ${detail}`);
+  }
+
+  const data = (await res.json()) as { ok?: boolean; text?: string; error?: string };
+  if (!data.ok || !data.text) {
+    throw new Error(data.error || '구독 AI 응답이 비어 있습니다.');
+  }
+  return data.text;
+}
+
 async function dispatchModelCall(
   config: ModelConfig,
   userPrompt: string,
   imageDataUrl?: string,
   expectJson = true
 ): Promise<string> {
-  if (!config.apiKey.trim()) {
-    throw new Error('API 키가 비어 있습니다. 상단 "모델 연결"에서 키를 먼저 입력해 주세요.');
-  }
   if (!config.model.trim()) {
     throw new Error('사용할 모델 이름을 입력해 주세요.');
+  }
+  if (config.provider === 'agy') {
+    return callAgySubscription(config, userPrompt, imageDataUrl, 'generate');
+  }
+  if (!config.apiKey.trim()) {
+    throw new Error('API 키가 비어 있습니다. 상단 "모델 연결"에서 키를 먼저 입력해 주세요.');
   }
 
   if (config.provider === 'gemini') {
@@ -384,9 +453,23 @@ export async function generateSummarySheet(params: {
 }
 
 /**
- * 현재 설정된 공급자·모델·API 키가 브라우저에서 정상 호출되는지 짧은 핑으로 확인합니다.
+ * 현재 설정된 공급자·모델·API 키(또는 로컬 구독 브릿지)가 정상 호출되는지 짧은 핑으로 확인합니다.
  */
 export async function testModelConnection(config: ModelConfig): Promise<string> {
+  if (!config.model.trim()) {
+    throw new Error('사용할 모델 이름을 먼저 선택하거나 입력해 주세요.');
+  }
+
+  if (config.provider === 'agy') {
+    await callAgySubscription(
+      config,
+      '연결 확인입니다. "확인" 한 단어만 답하세요.',
+      undefined,
+      'test'
+    );
+    return `구독 AI (${config.model}) 연결 확인 완료`;
+  }
+
   if (!config.apiKey.trim()) {
     throw new Error('연결 테스트를 하려면 API 키를 먼저 입력해 주세요.');
   }

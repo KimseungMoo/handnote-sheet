@@ -1,6 +1,6 @@
 import React from 'react';
 import { ModelConfig } from '../types';
-import { PROVIDER_DEFAULTS } from '../lib/storage';
+import { isModelConfigReady, PROVIDER_DEFAULTS } from '../lib/storage';
 
 interface MastheadProps {
   activeView: 'input' | 'review';
@@ -17,7 +17,7 @@ export const Masthead: React.FC<MastheadProps> = ({
   onSelectView,
   onOpenSettings,
 }) => {
-  const hasKey = Boolean(modelConfig.apiKey.trim());
+  const isConnected = isModelConfigReady(modelConfig);
   const providerLabel = PROVIDER_DEFAULTS[modelConfig.provider].label;
 
   return (
@@ -59,10 +59,10 @@ export const Masthead: React.FC<MastheadProps> = ({
 
           <button
             type="button"
-            className={hasKey ? 'settings-trigger is-configured' : 'settings-trigger'}
+            className={isConnected ? 'settings-trigger is-configured' : 'settings-trigger'}
             onClick={onOpenSettings}
           >
-            <span>{hasKey ? `연결됨 · ${providerLabel} (${modelConfig.model})` : '모델 연결 설정'}</span>
+            <span>{isConnected ? `연결됨 · ${providerLabel} (${modelConfig.model})` : '모델 연결 설정'}</span>
           </button>
         </nav>
       </div>

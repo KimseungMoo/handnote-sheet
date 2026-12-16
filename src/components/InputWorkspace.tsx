@@ -343,7 +343,7 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
 
               {!hasApiKey && (
                 <p className="helper-note">
-                  모델 키가 아직 연결되지 않았습니다.{' '}
+                  AI 모델이 아직 연결되지 않았습니다.{' '}
                   <button type="button" className="text-link-btn" onClick={onOpenSettings}>
                     모델 연결 설정 열기
                   </button>

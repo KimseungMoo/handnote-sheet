@@ -57,9 +57,23 @@ export interface ReviewSheetItem {
   errorMessage?: string;
 }
 
-export type ProviderId = 'gemini' | 'claude' | 'openai';
+export type ProviderId = 'agy' | 'gemini' | 'claude' | 'openai';
 
 export type PersistMode = 'local' | 'session';
+
+export interface SubscriptionModelOption {
+  id: string;
+  label: string;
+}
+
+export interface SubscriptionStatus {
+  available: boolean;
+  provider: 'agy';
+  defaultModel: string;
+  models: SubscriptionModelOption[];
+  warning?: string;
+  error?: string;
+}
 
 export interface ModelConfig {
   provider: ProviderId;

@@ -4,7 +4,7 @@ import { DEFAULT_SHEET_THEME } from './lib/themes';
 import { createTextInputItem, filesToInputItems } from './lib/preprocess';
 import { generateSummarySheet } from './lib/aiClient';
 import { createSampleReviewDeck } from './lib/sampleDeck';
-import { clearModelConfig, loadModelConfig, saveModelConfig } from './lib/storage';
+import { clearModelConfig, isModelConfigReady, loadModelConfig, saveModelConfig } from './lib/storage';
 import { Masthead } from './components/Masthead';
 import { InputWorkspace } from './components/InputWorkspace';
 import { ReviewWorkspace } from './components/ReviewWorkspace';
@@ -70,8 +70,8 @@ export const App: React.FC = () => {
   const handleGenerateSheets = async () => {
     if (inputItems.length === 0) return;
 
-    if (!modelConfig.apiKey.trim()) {
-      setErrorMessage('요약 시트를 생성하려면 먼저 모델 연결에서 API 키를 입력해 주세요.');
+    if (!isModelConfigReady(modelConfig)) {
+      setErrorMessage('요약 시트를 생성하려면 먼저 모델 연결(구독 AI 또는 API 키)을 설정해 주세요.');
       setIsSettingsOpen(true);
       return;
     }
@@ -180,11 +180,11 @@ export const App: React.FC = () => {
     const target = reviewSheets.find((s) => s.id === id);
     if (!target) return;
 
-    if (!modelConfig.apiKey.trim()) {
+    if (!isModelConfigReady(modelConfig)) {
       setReviewSheets((prev) =>
         prev.map((sheet) =>
           sheet.id === id
-            ? { ...sheet, errorMessage: '다시 생성하려면 모델 연결에서 API 키를 먼저 설정해 주세요.' }
+            ? { ...sheet, errorMessage: '다시 생성하려면 모델 연결(구독 AI 또는 API 키)을 먼저 설정해 주세요.' }
             : sheet
         )
       );
@@ -270,7 +270,7 @@ export const App: React.FC = () => {
           isGenerating={isGenerating}
           progressText={progressText}
           errorMessage={errorMessage}
-          hasApiKey={Boolean(modelConfig.apiKey.trim())}
+          hasApiKey={isModelConfigReady(modelConfig)}
           onTopicChange={setTopicInput}
           onDefaultThemeChange={setDefaultTheme}
           onAddFiles={handleAddFiles}

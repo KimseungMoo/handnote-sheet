@@ -3,7 +3,7 @@ import { parseSheetJson } from '../lib/aiClient';
 import { buildPdfOutputs, CapturedSheet } from '../lib/exporter';
 import { createTextInputItem } from '../lib/preprocess';
 import { createSampleReviewDeck } from '../lib/sampleDeck';
-import { clearModelConfig, createDefaultModelConfig, loadModelConfig, saveModelConfig } from '../lib/storage';
+import { clearModelConfig, createDefaultModelConfig, isModelConfigReady, loadModelConfig, saveModelConfig } from '../lib/storage';
 import { buildThemeConceptSvg, formatDiagramSvgForTheme, sanitizeAndSketchifySvg } from '../lib/svgSketch';
 import { DEFAULT_SHEET_THEME, SHEET_THEMES, getSheetThemeMeta } from '../lib/themes';
 
@@ -146,6 +146,16 @@ describe('handnote-sheet core logic', () => {
     const cleared = clearModelConfig();
     expect(cleared.apiKey).toBe('');
     expect(loadModelConfig().apiKey).toBe('');
+    expect(isModelConfigReady(cleared)).toBe(false);
+
+    const agyCfg = createDefaultModelConfig('agy');
+    expect(isModelConfigReady(agyCfg)).toBe(true);
+    saveModelConfig(agyCfg);
+    const loadedAgy = loadModelConfig();
+    expect(loadedAgy.provider).toBe('agy');
+    expect(loadedAgy.model).toBe('gemini-4-neon-medium');
+    expect(loadedAgy.apiKey).toBe('');
+    clearModelConfig();
   });
 
   it('provides all 5 sheet themes with v1 as default and formats SVG per theme safely', () => {

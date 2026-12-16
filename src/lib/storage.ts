@@ -11,8 +11,24 @@ export const PROVIDER_DEFAULTS: Record<
     defaultBaseUrl: string;
     keyPlaceholder: string;
     note: string;
+    requiresApiKey: boolean;
   }
 > = {
+  agy: {
+    label: '구독 AI (Antigravity)',
+    defaultModel: 'gemini-4-neon-medium',
+    suggestedModels: [
+      'gemini-4-neon-medium',
+      'gemini-4-neon-high',
+      'gemini-4-hydrogen-high',
+      'claude-sonnet-5-5-high',
+      'claude-opus-5-5-high',
+    ],
+    defaultBaseUrl: '',
+    keyPlaceholder: '',
+    note: 'API 키 없이 로컬 서버에 로그인된 Antigravity 구독 모델(Gemini · Claude)을 직접 호출합니다.',
+    requiresApiKey: false,
+  },
   gemini: {
     label: 'Google Gemini',
     defaultModel: 'gemini-2.5-flash',
@@ -20,6 +36,7 @@ export const PROVIDER_DEFAULTS: Record<
     defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta',
     keyPlaceholder: 'AIza...',
     note: '브라우저 CORS를 기본 지원하며 한국어 손필기 인식과 비용 균형이 좋습니다.',
+    requiresApiKey: true,
   },
   claude: {
     label: 'Anthropic Claude',
@@ -28,6 +45,7 @@ export const PROVIDER_DEFAULTS: Record<
     defaultBaseUrl: 'https://api.anthropic.com/v1',
     keyPlaceholder: 'sk-ant-...',
     note: '브라우저 직접 호출 허용 헤더를 포함해 프록시 없이 연결하며 문장·도식 구성이 깔끔합니다.',
+    requiresApiKey: true,
   },
   openai: {
     label: 'OpenAI 호환',
@@ -36,8 +54,17 @@ export const PROVIDER_DEFAULTS: Record<
     defaultBaseUrl: 'https://api.openai.com/v1',
     keyPlaceholder: 'sk-...',
     note: 'OpenRouter 등 호환 HTTPS 엔드포인트를 입력할 수 있습니다. HTTPS 페이지에서는 http:// 로컬 주소가 차단됩니다.',
+    requiresApiKey: true,
   },
 };
+
+export function isModelConfigReady(config: ModelConfig): boolean {
+  if (!config.model.trim()) return false;
+  if (!PROVIDER_DEFAULTS[config.provider].requiresApiKey) {
+    return true;
+  }
+  return Boolean(config.apiKey.trim());
+}
 
 export function createDefaultModelConfig(provider: ProviderId = 'gemini'): ModelConfig {
   const meta = PROVIDER_DEFAULTS[provider];
@@ -90,7 +117,10 @@ export function loadModelConfig(): ModelConfig {
   try {
     const parsed = JSON.parse(raw) as Partial<ModelConfig>;
     const provider: ProviderId =
-      parsed.provider === 'claude' || parsed.provider === 'openai' || parsed.provider === 'gemini'
+      parsed.provider === 'agy' ||
+      parsed.provider === 'claude' ||
+      parsed.provider === 'openai' ||
+      parsed.provider === 'gemini'
         ? parsed.provider
         : 'gemini';
     const fallback = createDefaultModelConfig(provider);
@@ -99,7 +129,9 @@ export function loadModelConfig(): ModelConfig {
       apiKey: typeof parsed.apiKey === 'string' ? parsed.apiKey : '',
       model: typeof parsed.model === 'string' && parsed.model.trim() ? parsed.model.trim() : fallback.model,
       baseUrl:
-        typeof parsed.baseUrl === 'string' && parsed.baseUrl.trim() ? parsed.baseUrl.trim() : fallback.baseUrl,
+        typeof parsed.baseUrl === 'string'
+          ? parsed.baseUrl.trim() || fallback.baseUrl
+          : fallback.baseUrl,
       persistMode: parsed.persistMode === 'session' ? 'session' : 'local',
     };
   } catch {

@@ -12,8 +12,13 @@ sys.path.insert(0, os.path.dirname(__file__))
 
 from local_server import (  # noqa: E402
     TailscaleAccessMixin,
+    decode_image_data_url,
+    is_allowed_host_header,
     is_allowed_ip,
+    is_same_origin_request,
+    parse_agy_models_output,
     parse_tailscale_ips_from_ifconfig,
+    validate_model_id,
 )
 
 
@@ -124,6 +129,58 @@ utun4: flags=8051<UP,POINTOPOINT,RUNNING,MULTICAST> mtu 1280
                 }
             ),
         )
+
+    def test_parse_agy_models_output_extracts_valid_entries(self) -> None:
+        sample = (
+            "Fetching available models...\n"
+            "gemini-4-neon-medium\tGemini 4 Neon (Medium)\n"
+            "claude-sonnet-5-5-high\tClaude Sonnet 5.5 (High)\n"
+            "gemini-4-neon-medium\tDuplicate Should Ignore\n"
+            "bad model id\tInvalid\n"
+        )
+        self.assertEqual(
+            parse_agy_models_output(sample),
+            [
+                {"id": "gemini-4-neon-medium", "label": "Gemini 4 Neon (Medium)"},
+                {"id": "claude-sonnet-5-5-high", "label": "Claude Sonnet 5.5 (High)"},
+            ],
+        )
+
+    def test_validate_model_id_rejects_flag_or_shell_injection(self) -> None:
+        self.assertEqual(validate_model_id(" gemini-4-neon-medium "), "gemini-4-neon-medium")
+        for bad in ["", "--model", "foo;rm -rf /", "../etc/passwd"]:
+            with self.subTest(bad=bad):
+                with self.assertRaises(ValueError):
+                    validate_model_id(bad)
+
+    def test_decode_image_data_url_validates_mime_and_base64(self) -> None:
+        png_1x1 = (
+            "data:image/png;base64,"
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=="
+        )
+        raw, ext = decode_image_data_url(png_1x1)
+        self.assertEqual(ext, ".png")
+        self.assertTrue(raw.startswith(b"\x89PNG"))
+
+        with self.assertRaises(ValueError):
+            decode_image_data_url("data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=")
+        with self.assertRaises(ValueError):
+            decode_image_data_url("not-a-data-url")
+
+    def test_host_and_origin_guards_block_dns_rebinding_and_csrf(self) -> None:
+        self.assertTrue(is_allowed_host_header("127.0.0.1:18765"))
+        self.assertTrue(is_allowed_host_header("localhost:18765"))
+        self.assertTrue(is_allowed_host_header("[::1]:18765"))
+        self.assertTrue(is_allowed_host_header("100.90.188.79:18765"))
+        self.assertTrue(is_allowed_host_header("macbookair.tail16a1b9.ts.net:18765"))
+        self.assertFalse(is_allowed_host_header("evil.example.com:18765"))
+        self.assertFalse(is_allowed_host_header("192.168.0.10:18765"))
+
+        self.assertTrue(is_same_origin_request(None, "127.0.0.1:18765"))
+        self.assertTrue(is_same_origin_request("http://127.0.0.1:18765", "127.0.0.1:18765"))
+        self.assertTrue(is_same_origin_request("https://macbookair.tail16a1b9.ts.net:8443", "macbookair.tail16a1b9.ts.net:8443"))
+        self.assertFalse(is_same_origin_request("https://attacker.example", "127.0.0.1:18765"))
+        self.assertFalse(is_same_origin_request("null", "127.0.0.1:18765"))
 
 
 if __name__ == "__main__":
