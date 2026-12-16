@@ -1,0 +1,372 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { ExportFormat, ReviewSheetItem } from '../types';
+import {
+  buildPdfOutputs,
+  buildPngOutputs,
+  canUseNativeFileShare,
+  CapturedSheet,
+  captureSheetDataUrl,
+  deliverExportFiles,
+  GeneratedExportFile,
+  shareExportFiles,
+} from '../lib/exporter';
+import { NoteSheetView } from './NoteSheetView';
+
+interface ReviewWorkspaceProps {
+  sheets: ReviewSheetItem[];
+  activeSheetId: string;
+  onSelectSheet: (id: string) => void;
+  onToggleIncludeDiagram: (id: string, include: boolean) => void;
+  onChangeRevisionPrompt: (id: string, prompt: string) => void;
+  onRegenerateSheet: (id: string) => Promise<void>;
+  onRestorePreviousSheet: (id: string) => void;
+  onBackToInput: () => void;
+}
+
+export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
+  sheets,
+  activeSheetId,
+  onSelectSheet,
+  onToggleIncludeDiagram,
+  onChangeRevisionPrompt,
+  onRegenerateSheet,
+  onRestorePreviousSheet,
+  onBackToInput,
+}) => {
+  const [showOriginal, setShowOriginal] = useState(false);
+  const [exportFormat, setExportFormat] = useState<ExportFormat>('pdf');
+  const [mergePdf, setMergePdf] = useState(true);
+  const [isExporting, setIsExporting] = useState(false);
+  const [exportNotice, setExportNotice] = useState('');
+  const [preparedShareFiles, setPreparedShareFiles] = useState<GeneratedExportFile[]>([]);
+
+  const exportNodeRefs = useRef<Record<string, HTMLElement | null>>({});
+
+  useEffect(() => {
+    setPreparedShareFiles([]);
+    setExportNotice('');
+  }, [sheets, exportFormat, mergePdf]);
+
+  const activeSheet = sheets.find((s) => s.id === activeSheetId) || sheets[0];
+  const activeIndex = sheets.findIndex((s) => s.id === activeSheet?.id);
+
+  if (!activeSheet) {
+    return null;
+  }
+
+  const getDownloadButtonLabel = (): string => {
+    if (isExporting) return '파일 준비 중...';
+    if (exportFormat === 'png') {
+      return sheets.length > 1
+        ? `PNG 이미지 ${sheets.length}장 저장`
+        : 'PNG 이미지 저장';
+    }
+    if (mergePdf) {
+      return sheets.length > 1
+        ? `통합 PDF 1개로 저장 (${sheets.length}장)`
+        : 'PDF 문서 저장';
+    }
+    return sheets.length > 1
+      ? `개별 PDF ${sheets.length}개로 저장`
+      : 'PDF 문서 저장';
+  };
+
+  const handleExport = async () => {
+    setIsExporting(true);
+    setExportNotice('');
+
+    try {
+      const captures: CapturedSheet[] = [];
+      for (const item of sheets) {
+        const el = exportNodeRefs.current[item.id];
+        if (!el) {
+          throw new Error('내보낼 시트 화면을 찾지 못했습니다.');
+        }
+        captures.push(await captureSheetDataUrl(el));
+      }
+
+      const files =
+        exportFormat === 'pdf'
+          ? buildPdfOutputs(captures, mergePdf)
+          : buildPngOutputs(captures);
+
+      if (canUseNativeFileShare(files)) {
+        setPreparedShareFiles(files);
+      }
+      await deliverExportFiles(files);
+      setExportNotice(
+        canUseNativeFileShare(files)
+          ? `${files.length}개 파일을 준비했습니다. 아래 공유 링크를 누르면 노트+ 등으로 바로 보낼 수 있습니다.`
+          : `${files.length}개 파일 다운로드를 시작했습니다.`
+      );
+    } catch (err) {
+      setExportNotice(
+        err instanceof Error ? err.message : '문서 저장 중 오류가 발생했습니다.'
+      );
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  return (
+    <main className="workspace-page review-page">
+      <div className="review-top-row">
+        <div className="review-title-block">
+          <h1 className="page-headline">시트별로 다듬고 최종 문서를 내려받으세요</h1>
+          <p className="page-subcopy">
+            각 시트마다 시각화 자료 포함 여부를 고르거나 수정 요청사항을 적어 해당 시트만 다시 생성할 수 있습니다.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          className="text-link-btn"
+          onClick={onBackToInput}
+        >
+          원본 필기 더 넣기
+        </button>
+      </div>
+
+      {sheets.length > 1 && (
+        <div className="sheet-tabs-bar" role="tablist" aria-label="생성된 요약 시트 목록">
+          {sheets.map((item, idx) => {
+            const isSelected = item.id === activeSheet.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                className={isSelected ? 'sheet-tab is-active' : 'sheet-tab'}
+                onClick={() => onSelectSheet(item.id)}
+              >
+                <span className="sheet-tab-num">{idx + 1}.</span>
+                <span className="sheet-tab-name">{item.data.title}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <div className="review-workbench">
+        <section className="review-stage">
+          <div className="review-controls-bar">
+            <div className="control-pair">
+              <span className="control-label">시각화 자료</span>
+              <div className="radio-segment" role="radiogroup" aria-label="이 시트의 시각화 자료 포함 여부">
+                <label className={activeSheet.includeDiagram ? 'radio-seg-item is-checked' : 'radio-seg-item'}>
+                  <input
+                    type="radio"
+                    name={`diagram-${activeSheet.id}`}
+                    checked={activeSheet.includeDiagram}
+                    onChange={() => onToggleIncludeDiagram(activeSheet.id, true)}
+                  />
+                  <span>포함</span>
+                </label>
+                <label className={!activeSheet.includeDiagram ? 'radio-seg-item is-checked' : 'radio-seg-item'}>
+                  <input
+                    type="radio"
+                    name={`diagram-${activeSheet.id}`}
+                    checked={!activeSheet.includeDiagram}
+                    onChange={() => onToggleIncludeDiagram(activeSheet.id, false)}
+                  />
+                  <span>제외</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="control-pair">
+              <span className="control-label">원본 필기 나란히 보기</span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={showOriginal}
+                className={showOriginal ? 'switch-control is-on' : 'switch-control'}
+                onClick={() => setShowOriginal((prev) => !prev)}
+              >
+                <span className="switch-thumb" />
+              </button>
+            </div>
+          </div>
+
+          <div className={showOriginal ? 'sheet-compare-split' : 'sheet-single-wrap'}>
+            {showOriginal && (
+              <aside className="original-source-pane" aria-label="원본 필기 대조">
+                <h2 className="source-pane-heading">원본: {activeSheet.inputLabel}</h2>
+                {activeSheet.sourceItem.imageDataUrl ? (
+                  <img
+                    className="source-preview-img"
+                    src={activeSheet.sourceItem.imageDataUrl}
+                    alt={`${activeSheet.inputLabel} 원본`}
+                  />
+                ) : (
+                  <pre className="source-raw-text">{activeSheet.sourceItem.rawText}</pre>
+                )}
+              </aside>
+            )}
+
+            <div className="sheet-paper-frame">
+              <NoteSheetView
+                sheet={activeSheet.data}
+                includeDiagram={activeSheet.includeDiagram}
+                sheetNumber={activeIndex + 1}
+                totalSheets={sheets.length}
+              />
+            </div>
+          </div>
+        </section>
+
+        <aside className="review-sidebar" aria-label="시트 수정 및 저장 설정">
+          <div className="sidebar-section">
+            <h2 className="sidebar-heading">이 시트 다시 생성</h2>
+            <label htmlFor="revision-input" className="field-label">
+              요청사항 (비워 두면 더 나은 구성으로 재정리)
+            </label>
+            <textarea
+              id="revision-input"
+              className="text-area"
+              rows={3}
+              placeholder="예: 용어 비교 표 느낌의 도식으로 바꾸고 예시를 하나 더 넣어 줘"
+              value={activeSheet.revisionPrompt}
+              onChange={(e) => onChangeRevisionPrompt(activeSheet.id, e.target.value)}
+              disabled={activeSheet.status === 'regenerating'}
+            />
+
+            {activeSheet.errorMessage && (
+              <p className="inline-error" role="alert">
+                {activeSheet.errorMessage}
+              </p>
+            )}
+
+            <div className="regen-actions">
+              <button
+                type="button"
+                className="secondary-action-btn"
+                disabled={activeSheet.status === 'regenerating'}
+                onClick={() => void onRegenerateSheet(activeSheet.id)}
+              >
+                {activeSheet.status === 'regenerating'
+                  ? '시트 다시 쓰는 중...'
+                  : '이 시트만 다시 생성'}
+              </button>
+
+              {activeSheet.previousData && (
+                <button
+                  type="button"
+                  className="text-link-btn"
+                  disabled={activeSheet.status === 'regenerating'}
+                  onClick={() => onRestorePreviousSheet(activeSheet.id)}
+                >
+                  이전 결과로 되돌리기
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="sidebar-divider" />
+
+          <div className="sidebar-section">
+            <h2 className="sidebar-heading">최종 리뷰 후 다운로드</h2>
+
+            <div className="field-block">
+              <span className="field-label">저장 형식</span>
+              <div className="radio-segment is-full" role="radiogroup" aria-label="다운로드 형식 선택">
+                <label className={exportFormat === 'pdf' ? 'radio-seg-item is-checked' : 'radio-seg-item'}>
+                  <input
+                    type="radio"
+                    name="export-format"
+                    checked={exportFormat === 'pdf'}
+                    onChange={() => setExportFormat('pdf')}
+                  />
+                  <span>PDF 문서</span>
+                </label>
+                <label className={exportFormat === 'png' ? 'radio-seg-item is-checked' : 'radio-seg-item'}>
+                  <input
+                    type="radio"
+                    name="export-format"
+                    checked={exportFormat === 'png'}
+                    onChange={() => setExportFormat('png')}
+                  />
+                  <span>PNG 이미지</span>
+                </label>
+              </div>
+            </div>
+
+            {exportFormat === 'pdf' && (
+              <div className="merge-option-row">
+                <div className="merge-option-copy">
+                  <span className="merge-option-title">하나의 PDF로 통합</span>
+                  <span className="merge-option-desc">
+                    {mergePdf
+                      ? `시트 ${sheets.length}장을 PDF 파일 1개로 묶어 저장합니다.`
+                      : `시트 ${sheets.length}장을 각각의 PDF 파일 ${sheets.length}개로 나눠 저장합니다.`}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-label="하나의 PDF로 통합"
+                  aria-checked={mergePdf}
+                  className={mergePdf ? 'switch-control is-on' : 'switch-control'}
+                  onClick={() => setMergePdf((prev) => !prev)}
+                >
+                  <span className="switch-thumb" />
+                </button>
+              </div>
+            )}
+
+            {exportFormat === 'png' && (
+              <p className="export-hint-text">
+                {sheets.length > 1
+                  ? `시각화 포함/제외 설정이 반영된 시트 ${sheets.length}장을 고해상도 PNG 파일로 각각 저장합니다.`
+                  : '현재 시트를 고해상도 PNG 이미지로 저장합니다.'}
+              </p>
+            )}
+
+            {exportNotice && (
+              <p className="progress-note" aria-live="polite">
+                {exportNotice}
+              </p>
+            )}
+
+            {preparedShareFiles.length > 0 && (
+              <button
+                type="button"
+                className="secondary-action-btn"
+                onClick={() => void shareExportFiles(preparedShareFiles)}
+              >
+                공유 시트 열기 ({preparedShareFiles.length}개 파일)
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="primary-cta"
+              disabled={isExporting}
+              onClick={() => void handleExport()}
+            >
+              {getDownloadButtonLabel()}
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      {/* Offscreen fixed-width 794px capture stage so mobile/desktop exports always keep notebook proportions */}
+      <div className="export-offscreen-stage" aria-hidden="true">
+        {sheets.map((item, idx) => (
+          <div key={`export-${item.id}`} className="export-offscreen-item">
+            <NoteSheetView
+              sheet={item.data}
+              includeDiagram={item.includeDiagram}
+              sheetNumber={idx + 1}
+              totalSheets={sheets.length}
+              sheetRef={(node) => {
+                exportNodeRefs.current[item.id] = node;
+              }}
+            />
+          </div>
+        ))}
+      </div>
+    </main>
+  );
+};

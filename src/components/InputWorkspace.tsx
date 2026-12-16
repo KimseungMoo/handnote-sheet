@@ -1,0 +1,339 @@
+import React, { useRef, useState } from 'react';
+import { InputNoteItem } from '../types';
+
+interface InputWorkspaceProps {
+  items: InputNoteItem[];
+  topicInput: string;
+  isGenerating: boolean;
+  progressText: string;
+  errorMessage: string;
+  hasApiKey: boolean;
+  onTopicChange: (value: string) => void;
+  onAddFiles: (files: File[]) => Promise<void>;
+  onAddTextNote: (text: string) => void;
+  onRemoveItem: (id: string) => void;
+  onMoveItem: (id: string, direction: -1 | 1) => void;
+  onClearItems: () => void;
+  onGenerateSheets: () => void;
+  onLoadSampleDeck: () => void;
+  onOpenSettings: () => void;
+}
+
+export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
+  items,
+  topicInput,
+  isGenerating,
+  progressText,
+  errorMessage,
+  hasApiKey,
+  onTopicChange,
+  onAddFiles,
+  onAddTextNote,
+  onRemoveItem,
+  onMoveItem,
+  onClearItems,
+  onGenerateSheets,
+  onLoadSampleDeck,
+  onOpenSettings,
+}) => {
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const [textDraft, setTextDraft] = useState('');
+  const [localError, setLocalError] = useState('');
+
+  const handleFiles = async (fileList: FileList | File[]) => {
+    if (isGenerating) return;
+    const arr = Array.from(fileList);
+    if (arr.length === 0) return;
+    setLocalError('');
+    try {
+      await onAddFiles(arr);
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : '파일을 처리하지 못했습니다.');
+    }
+  };
+
+  const handleDrop = async (event: React.DragEvent<HTMLDivElement>) => {
+    event.preventDefault();
+    setIsDragging(false);
+    if (isGenerating) return;
+    if (event.dataTransfer.files?.length) {
+      await handleFiles(event.dataTransfer.files);
+    }
+  };
+
+  const handlePaste = async (event: React.ClipboardEvent<HTMLDivElement>) => {
+    if (isGenerating) return;
+    const clipboardFiles = Array.from(event.clipboardData.files || []);
+    if (clipboardFiles.length > 0) {
+      event.preventDefault();
+      await handleFiles(clipboardFiles);
+    }
+  };
+
+  const handleAddText = () => {
+    if (!textDraft.trim()) {
+      setLocalError('추가할 텍스트 메모 내용을 입력해 주세요.');
+      return;
+    }
+    setLocalError('');
+    onAddTextNote(textDraft);
+    setTextDraft('');
+  };
+
+  return (
+    <main className="workspace-page" onPaste={handlePaste}>
+      <section className="input-layout">
+        <div className="input-lead-block">
+          <h1 className="page-headline">거친 손필기와 메모를 한 번에 넣으세요</h1>
+          <p className="page-subcopy">
+            노트 앱에서 내보낸 여러 장의 이미지나 다중 페이지 PDF, 텍스트 메모를 섞어 넣으면 각각 한 장의 시각 요약 노트로 정리합니다.
+          </p>
+        </div>
+
+        <div className="input-grid">
+          <div className="input-column-primary">
+            <div className="field-block">
+              <label htmlFor="topic-input" className="field-label">
+                주제 힌트 (선택 사항, 비워 두면 AI가 내용으로 판단합니다)
+              </label>
+              <input
+                id="topic-input"
+                type="text"
+                className="text-input"
+                placeholder="예: 운영체제 프로세스 스케줄링, 회계 원가 계산..."
+                value={topicInput}
+                onChange={(e) => onTopicChange(e.target.value)}
+                disabled={isGenerating}
+              />
+            </div>
+
+            <div
+              className={
+                isGenerating
+                  ? 'dropzone is-disabled'
+                  : isDragging
+                    ? 'dropzone is-dragging'
+                    : 'dropzone'
+              }
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (!isGenerating) setIsDragging(true);
+              }}
+              onDragLeave={() => setIsDragging(false)}
+              onDrop={handleDrop}
+              onClick={() => {
+                if (!isGenerating) fileInputRef.current?.click();
+              }}
+              onKeyDown={(e) => {
+                if (!isGenerating && (e.key === 'Enter' || e.key === ' ')) {
+                  e.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
+              role="button"
+              tabIndex={isGenerating ? -1 : 0}
+              aria-disabled={isGenerating}
+              aria-label="손필기 이미지 또는 PDF 파일 선택"
+            >
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*,.pdf,application/pdf"
+                multiple
+                disabled={isGenerating}
+                hidden
+                onChange={(e) => {
+                  if (e.target.files) {
+                    void handleFiles(e.target.files);
+                    e.target.value = '';
+                  }
+                }}
+              />
+              <svg className="dropzone-sketch" viewBox="0 0 88 58" width="88" height="58" aria-hidden="true">
+                <path
+                  d="M 10 14 Q 44 10 76 13 Q 78 32 76 48 Q 44 51 11 49 Q 8 31 10 14 Z"
+                  fill="#FBFBF9"
+                  stroke="#122033"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M 22 25 L 54 24 M 22 35 L 44 35"
+                  stroke="#4A5B70"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M 55 39 L 68 26 L 73 31 L 60 44 L 54 45 Z"
+                  fill="#1B4FD8"
+                />
+              </svg>
+              <p className="dropzone-title">
+                손필기 이미지나 PDF 여러 장을 끌어다 놓거나 눌러서 선택하세요
+              </p>
+              <p className="dropzone-hint">
+                아이패드 노트+ Split View 드래그, 사진 앱 선택, 클립보드 붙여넣기(⌘V) 모두 지원
+              </p>
+            </div>
+
+            <div className="text-note-composer">
+              <div className="composer-header">
+                <label htmlFor="text-note-draft" className="field-label">
+                  텍스트만 따로 추가하기 (그림이 없어도 시각화 도식을 함께 만듭니다)
+                </label>
+              </div>
+              <textarea
+                id="text-note-draft"
+                className="text-area"
+                rows={4}
+                placeholder="영상 자막 발췌, 급히 적은 줄글 메모, 키워드 목록 등을 붙여 넣으세요."
+                value={textDraft}
+                onChange={(e) => setTextDraft(e.target.value)}
+                disabled={isGenerating}
+              />
+              <div className="composer-actions">
+                <button
+                  type="button"
+                  className="inline-add-btn"
+                  onClick={handleAddText}
+                  disabled={isGenerating}
+                >
+                  목록에 텍스트 메모 추가
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <aside className="queue-panel" aria-label="입력된 필기 목록">
+            <div className="queue-header">
+              <h2 className="queue-title">준비된 필기 ({items.length}건)</h2>
+              {items.length > 0 && (
+                <button
+                  type="button"
+                  className="text-link-btn"
+                  onClick={onClearItems}
+                  disabled={isGenerating}
+                >
+                  모두 비우기
+                </button>
+              )}
+            </div>
+
+            {items.length === 0 ? (
+              <div className="queue-empty">
+                <p className="queue-empty-copy">
+                  아직 넣은 필기가 없습니다. 왼쪽에서 파일이나 텍스트 메모를 추가해 주세요.
+                </p>
+                <p className="queue-empty-sub">
+                  여러 장을 넣으면 장마다 독립된 요약 시트를 만들고, 리뷰 단계에서 개별 수정하거나 PDF 하나로 묶을 수 있습니다.
+                </p>
+              </div>
+            ) : (
+              <ul className="queue-list">
+                {items.map((item, idx) => (
+                  <li key={item.id} className="queue-row">
+                    <div className="queue-thumb">
+                      {item.imageDataUrl ? (
+                        <img src={item.imageDataUrl} alt={item.label} />
+                      ) : (
+                        <span className="queue-text-icon">글</span>
+                      )}
+                    </div>
+                    <div className="queue-meta">
+                      <p className="queue-item-title">
+                        {idx + 1}. {item.label}
+                      </p>
+                      <p className="queue-item-sub">
+                        {item.kind === 'text'
+                          ? '텍스트 단독 입력 (시각화 자동 생성)'
+                          : item.sourceMeta || '손필기 이미지'}
+                      </p>
+                    </div>
+                    <div className="queue-row-controls">
+                      <button
+                        type="button"
+                        className="icon-text-btn"
+                        aria-label="위로 이동"
+                        disabled={idx === 0 || isGenerating}
+                        onClick={() => onMoveItem(item.id, -1)}
+                      >
+                        위
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-text-btn"
+                        aria-label="아래로 이동"
+                        disabled={idx === items.length - 1 || isGenerating}
+                        onClick={() => onMoveItem(item.id, 1)}
+                      >
+                        아래
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-text-btn is-danger"
+                        aria-label={`${item.label} 삭제`}
+                        disabled={isGenerating}
+                        onClick={() => onRemoveItem(item.id)}
+                      >
+                        삭제
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+
+            {(localError || errorMessage) && (
+              <p className="inline-error" role="alert">
+                {localError || errorMessage}
+              </p>
+            )}
+
+            {progressText && (
+              <p className="progress-note" aria-live="polite">
+                {progressText}
+              </p>
+            )}
+
+            <div className="queue-footer">
+              <button
+                type="button"
+                className="primary-cta"
+                disabled={items.length === 0 || isGenerating}
+                onClick={onGenerateSheets}
+              >
+                {isGenerating
+                  ? '요약 시트 생성 중...'
+                  : items.length > 0
+                    ? `요약 시트 ${items.length}장 뽑기`
+                    : '요약 시트 뽑기'}
+              </button>
+
+              {!hasApiKey && (
+                <p className="helper-note">
+                  모델 키가 아직 연결되지 않았습니다.{' '}
+                  <button type="button" className="text-link-btn" onClick={onOpenSettings}>
+                    모델 연결 설정 열기
+                  </button>
+                </p>
+              )}
+
+              <p className="helper-note">
+                키 연결 전에 화면부터 보고 싶다면{' '}
+                <button
+                  type="button"
+                  className="text-link-btn"
+                  onClick={onLoadSampleDeck}
+                  disabled={isGenerating}
+                >
+                  샘플 필기 2장으로 리뷰 화면 체험하기
+                </button>
+              </p>
+            </div>
+          </aside>
+        </div>
+      </section>
+    </main>
+  );
+};

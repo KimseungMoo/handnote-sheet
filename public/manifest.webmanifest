@@ -1,0 +1,17 @@
+{
+  "name": "필기결 - 손필기 시각 요약 노트",
+  "short_name": "필기결",
+  "description": "손필기와 텍스트 메모를 한눈에 들어오는 시각 요약 노트로 정리합니다.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#EAEEF3",
+  "theme_color": "#1B4FD8",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
