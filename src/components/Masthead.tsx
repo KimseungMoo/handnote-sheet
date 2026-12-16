@@ -18,7 +18,21 @@ export const Masthead: React.FC<MastheadProps> = ({
   onOpenSettings,
 }) => {
   const isConnected = isModelConfigReady(modelConfig);
-  const providerLabel = PROVIDER_DEFAULTS[modelConfig.provider].label;
+  const providerMeta = PROVIDER_DEFAULTS[modelConfig.provider];
+  const compactProviderLabel: Record<ModelConfig['provider'], string> = {
+    'sub-agy': 'Antigravity',
+    'sub-claude': 'Claude',
+    'sub-codex': 'Codex',
+    gemini: 'Gemini',
+    claude: 'Claude',
+    openai: 'OpenAI',
+  };
+  const buttonLabel = isConnected
+    ? `연결됨 · ${compactProviderLabel[modelConfig.provider]}`
+    : '모델 연결 설정';
+  const buttonTitle = isConnected
+    ? `${providerMeta.label} (${modelConfig.model})`
+    : 'AI 모델 연결 설정';
 
   return (
     <header className="masthead">
@@ -60,9 +74,10 @@ export const Masthead: React.FC<MastheadProps> = ({
           <button
             type="button"
             className={isConnected ? 'settings-trigger is-configured' : 'settings-trigger'}
+            title={buttonTitle}
             onClick={onOpenSettings}
           >
-            <span>{isConnected ? `연결됨 · ${providerLabel} (${modelConfig.model})` : '모델 연결 설정'}</span>
+            <span>{buttonLabel}</span>
           </button>
         </nav>
       </div>
