@@ -32,6 +32,17 @@ export interface SummarySheetData {
   sections: SheetSection[];
 }
 
+export type SheetThemeId = 'v1' | 'v2' | 'v3' | 'v4' | 'v5';
+
+export interface SheetThemeMeta {
+  id: SheetThemeId;
+  badge: string;
+  name: string;
+  shortLabel: string;
+  summary: string;
+  exportBg: string;
+}
+
 export interface ReviewSheetItem {
   id: string;
   inputId: string;
@@ -39,6 +50,7 @@ export interface ReviewSheetItem {
   sourceItem: InputNoteItem;
   data: SummarySheetData;
   previousData?: SummarySheetData;
+  theme: SheetThemeId;
   includeDiagram: boolean;
   revisionPrompt: string;
   status: 'ready' | 'regenerating' | 'error';

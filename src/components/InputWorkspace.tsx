@@ -1,14 +1,17 @@
 import React, { useRef, useState } from 'react';
-import { InputNoteItem } from '../types';
+import { InputNoteItem, SheetThemeId } from '../types';
+import { SHEET_THEMES, getSheetThemeMeta } from '../lib/themes';
 
 interface InputWorkspaceProps {
   items: InputNoteItem[];
   topicInput: string;
+  defaultTheme: SheetThemeId;
   isGenerating: boolean;
   progressText: string;
   errorMessage: string;
   hasApiKey: boolean;
   onTopicChange: (value: string) => void;
+  onDefaultThemeChange: (theme: SheetThemeId) => void;
   onAddFiles: (files: File[]) => Promise<void>;
   onAddTextNote: (text: string) => void;
   onRemoveItem: (id: string) => void;
@@ -22,11 +25,13 @@ interface InputWorkspaceProps {
 export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
   items,
   topicInput,
+  defaultTheme,
   isGenerating,
   progressText,
   errorMessage,
   hasApiKey,
   onTopicChange,
+  onDefaultThemeChange,
   onAddFiles,
   onAddTextNote,
   onRemoveItem,
@@ -40,6 +45,7 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const [textDraft, setTextDraft] = useState('');
   const [localError, setLocalError] = useState('');
+  const selectedThemeMeta = getSheetThemeMeta(defaultTheme);
 
   const handleFiles = async (fileList: FileList | File[]) => {
     if (isGenerating) return;
@@ -85,14 +91,38 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
     <main className="workspace-page" onPaste={handlePaste}>
       <section className="input-layout">
         <div className="input-lead-block">
-          <h1 className="page-headline">거친 손필기와 메모를 한 번에 넣으세요</h1>
+          <h1 className="page-headline">거친 손필기와 메모를 한 번에 정리합니다</h1>
           <p className="page-subcopy">
-            노트 앱에서 내보낸 여러 장의 이미지나 다중 페이지 PDF, 텍스트 메모를 섞어 넣으면 각각 한 장의 시각 요약 노트로 정리합니다.
+            노트 앱에서 내보낸 여러 장의 이미지나 다중 페이지 PDF, 텍스트 메모를 섞어 넣으면 각각 한 장의 시각 요약 노트로 엮어 냅니다.
           </p>
         </div>
 
         <div className="input-grid">
           <div className="input-column-primary">
+            <div className="field-block">
+              <span className="field-label">기본 시트 양식 (리뷰 단계에서 언제든 5종 전환 가능)</span>
+              <div className="theme-strip" role="radiogroup" aria-label="기본 시트 시안 선택">
+                {SHEET_THEMES.map((theme) => {
+                  const isActive = defaultTheme === theme.id;
+                  return (
+                    <button
+                      key={theme.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={isActive}
+                      disabled={isGenerating}
+                      className={isActive ? 'theme-option is-active' : 'theme-option'}
+                      onClick={() => onDefaultThemeChange(theme.id)}
+                    >
+                      <span className="theme-option-badge">{theme.badge}</span>
+                      <span className="theme-option-name">{theme.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="field-help">{selectedThemeMeta.name} : {selectedThemeMeta.summary}</p>
+            </div>
+
             <div className="field-block">
               <label htmlFor="topic-input" className="field-label">
                 주제 힌트 (선택 사항, 비워 두면 AI가 내용으로 판단합니다)
@@ -152,21 +182,22 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
               />
               <svg className="dropzone-sketch" viewBox="0 0 88 58" width="88" height="58" aria-hidden="true">
                 <path
-                  d="M 10 14 Q 44 10 76 13 Q 78 32 76 48 Q 44 51 11 49 Q 8 31 10 14 Z"
-                  fill="#FBFBF9"
-                  stroke="#122033"
-                  strokeWidth="1.8"
+                  d="M 12 13 Q 44 10 74 13 L 75 47 Q 44 50 12 48 Z"
+                  fill="#FAF8F3"
+                  stroke="#16263E"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M 22 24 L 54 24 M 22 34 L 46 34"
+                  stroke="#5B6577"
+                  strokeWidth="1.4"
                   strokeLinecap="round"
                 />
                 <path
-                  d="M 22 25 L 54 24 M 22 35 L 44 35"
-                  stroke="#4A5B70"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                />
-                <path
-                  d="M 55 39 L 68 26 L 73 31 L 60 44 L 54 45 Z"
-                  fill="#1B4FD8"
+                  d="M 55 38 L 69 24 L 73 28 L 59 42 L 54 43 Z"
+                  fill="#C83E2B"
                 />
               </svg>
               <p className="dropzone-title">
@@ -226,7 +257,7 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
                   아직 넣은 필기가 없습니다. 왼쪽에서 파일이나 텍스트 메모를 추가해 주세요.
                 </p>
                 <p className="queue-empty-sub">
-                  여러 장을 넣으면 장마다 독립된 요약 시트를 만들고, 리뷰 단계에서 개별 수정하거나 PDF 하나로 묶을 수 있습니다.
+                  여러 장을 넣으면 장마다 독립된 요약 시트를 만들고, 리뷰 단계에서 시안 5종 전환·개별 수정·PDF 통합을 고를 수 있습니다.
                 </p>
               </div>
             ) : (
@@ -327,7 +358,7 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
                   onClick={onLoadSampleDeck}
                   disabled={isGenerating}
                 >
-                  샘플 필기 2장으로 리뷰 화면 체험하기
+                  샘플 필기 2장으로 5종 시안 체험하기
                 </button>
               </p>
             </div>

@@ -1,19 +1,20 @@
-import { InputNoteItem, ModelConfig, SummarySheetData } from '../types';
-import { sanitizeAndSketchifySvg } from './svgSketch';
+import { InputNoteItem, ModelConfig, SheetThemeId, SummarySheetData } from '../types';
+import { buildThemeConceptSvg, hasDrawableSvgPrimitives, sanitizeSvgMarkup } from './svgSketch';
+import { DEFAULT_SHEET_THEME } from './themes';
 
-const SYSTEM_INSTRUCTION = `당신은 거친 손필기와 단편 메모를 한눈에 복습하기 좋은 코넬식 시각 요약 시트로 정리하는 편집 디자이너입니다.
+const SYSTEM_INSTRUCTION = `당신은 거친 손필기와 단편 메모를 한눈에 복습하기 좋은 시각 요약 시트로 정리하는 편집 디자이너입니다.
 반드시 아래 규칙을 지켜 순수 JSON 객체 하나만 응답하세요.
 
 규칙:
 1. 주제가 따로 주어지지 않았으면 필기 속 키워드와 도해를 근거로 주제를 추론해 resolvedTopic에 적고 topicInferred를 true로 둡니다. 주제가 주어졌으면 그 주제를 우선 반영하고 topicInferred를 false로 둡니다.
 2. 원문의 핵심만 빠뜨리지 말고, 급히 적느라 생략된 논리나 배경 맥락은 자연스러운 한국어로 알차게 보강합니다.
 3. 문장에는 긴 대시 기호나 과장된 AI 상투어("혁신적", "원활한", "재정의")를 쓰지 않습니다.
-4. 원본이 텍스트만 있거나 그림이 전혀 없는 글씨 필기여도, 핵심 구조·흐름·비교를 이해하기 쉽게 보여주는 손그림풍 벡터 SVG 도식을 diagram.svg에 반드시 생성합니다.
+4. 원본이 텍스트만 있거나 그림이 전혀 없는 글씨 필기여도, 핵심 구조·흐름·비교를 이해하기 쉽게 보여주는 벡터 SVG 도식을 diagram.svg에 반드시 생성합니다.
 5. diagram.svg 규칙:
    - 반드시 viewBox="0 0 680 230"을 사용합니다.
    - rect, circle, ellipse, line, polygon, path, text만 사용하고 외부 이미지나 script, foreignObject는 금지합니다.
-   - 도형은 여백을 두고 3~5개 핵심 노드 이내로 단순하게 배치하고, 선 색상은 #122033 또는 #1B4FD8, 채우기는 #FFFFFF, #FEF9C3, #EFF6FF 중 하나를 사용합니다.
-   - 모든 한글 라벨 text는 font-size="18" 이상으로 겹치지 않게 배치합니다.
+   - 동일한 사각형 박스 4개를 가로로 일렬 배치하는 단조로운 흐름도는 피하고, 주제 성격에 맞는 분기 수렴, 대조 분할, 좌표 배치, 순환 화살표 등 정보 구조가 드러나는 구도를 3~5개 핵심 요소 이내로 그립니다.
+   - 선 색상은 #16263E 또는 #C83E2B(강조)을 쓰고, 모든 한글 라벨 text는 font-size="16" 이상으로 겹치지 않게 배치합니다.
 
 응답 JSON 스키마:
 {
@@ -94,12 +95,13 @@ function extractJsonString(rawText: string): string {
 }
 
 /**
- * 모델이 반환한 원시 JSON 텍스트를 검증·정규화하고 SVG 도식을 안전하게 손그림 스타일로 변환합니다.
+ * 모델이 반환한 원시 JSON 텍스트를 검증·정규화하고 안전한 SVG 도식을 준비합니다.
  */
 export function parseSheetJson(
   rawText: string,
   fallbackLabel = '요약 노트',
-  userTopic = ''
+  userTopic = '',
+  theme: SheetThemeId = DEFAULT_SHEET_THEME
 ): SummarySheetData {
   const jsonText = extractJsonString(rawText);
   const parsed = JSON.parse(jsonText) as Partial<SummarySheetData>;
@@ -148,10 +150,11 @@ export function parseSheetJson(
   }
 
   const rawDiagram = parsed.diagram ?? { title: '', caption: '', svg: '' };
-  const safeSvg = sanitizeAndSketchifySvg(
-    typeof rawDiagram.svg === 'string' ? rawDiagram.svg : '',
-    { title, sections }
-  );
+  const rawSvgString = typeof rawDiagram.svg === 'string' ? rawDiagram.svg.trim() : '';
+  const sanitizedRawSvg = rawSvgString.includes('<svg') ? sanitizeSvgMarkup(rawSvgString) : '';
+  const safeSvg = hasDrawableSvgPrimitives(sanitizedRawSvg)
+    ? sanitizedRawSvg
+    : buildThemeConceptSvg(theme, { title, sections });
 
   return {
     title,
@@ -371,12 +374,13 @@ export async function generateSummarySheet(params: {
   item: InputNoteItem;
   userTopic: string;
   config: ModelConfig;
+  theme?: SheetThemeId;
   previousSheet?: SummarySheetData;
   revisionRequest?: string;
 }): Promise<SummarySheetData> {
   const prompt = buildUserPrompt(params);
   const raw = await dispatchModelCall(params.config, prompt, params.item.imageDataUrl, true);
-  return parseSheetJson(raw, params.item.label, params.userTopic);
+  return parseSheetJson(raw, params.item.label, params.userTopic, params.theme ?? DEFAULT_SHEET_THEME);
 }
 
 /**

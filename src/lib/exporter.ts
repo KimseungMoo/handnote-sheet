@@ -33,9 +33,18 @@ export async function captureSheetDataUrl(sheetElement: HTMLElement): Promise<Ca
 
   const width = sheetElement.offsetWidth || 794;
   const height = sheetElement.offsetHeight || 1120;
+  const explicitBg = sheetElement.getAttribute('data-export-bg');
+  const computedBg =
+    typeof window !== 'undefined' ? window.getComputedStyle(sheetElement).backgroundColor : '';
+  const backgroundColor =
+    explicitBg ||
+    (computedBg && computedBg !== 'rgba(0, 0, 0, 0)' && computedBg !== 'transparent'
+      ? computedBg
+      : '#F7F4EC');
+
   const dataUrl = await domToPng(sheetElement, {
     scale: 2,
-    backgroundColor: '#FBFBF9',
+    backgroundColor,
     width,
     height,
   });

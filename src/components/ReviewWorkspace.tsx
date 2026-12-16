@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ExportFormat, ReviewSheetItem } from '../types';
+import { ExportFormat, ReviewSheetItem, SheetThemeId } from '../types';
+import { SHEET_THEMES, getSheetThemeMeta } from '../lib/themes';
 import {
   buildPdfOutputs,
   buildPngOutputs,
@@ -17,6 +18,8 @@ interface ReviewWorkspaceProps {
   activeSheetId: string;
   onSelectSheet: (id: string) => void;
   onToggleIncludeDiagram: (id: string, include: boolean) => void;
+  onChangeSheetTheme: (id: string, theme: SheetThemeId) => void;
+  onApplyThemeToAll: (theme: SheetThemeId) => void;
   onChangeRevisionPrompt: (id: string, prompt: string) => void;
   onRegenerateSheet: (id: string) => Promise<void>;
   onRestorePreviousSheet: (id: string) => void;
@@ -28,6 +31,8 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
   activeSheetId,
   onSelectSheet,
   onToggleIncludeDiagram,
+  onChangeSheetTheme,
+  onApplyThemeToAll,
   onChangeRevisionPrompt,
   onRegenerateSheet,
   onRestorePreviousSheet,
@@ -151,6 +156,39 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
       <div className="review-workbench">
         <section className="review-stage">
           <div className="review-controls-bar">
+            <div className="control-pair control-pair-theme">
+              <div className="theme-control-header">
+                <span className="control-label">
+                  시트 양식 ({getSheetThemeMeta(activeSheet.theme).name})
+                </span>
+                <button
+                  type="button"
+                  className="text-link-btn"
+                  onClick={() => onApplyThemeToAll(activeSheet.theme)}
+                >
+                  전체 시트({sheets.length}장)에 이 양식 적용
+                </button>
+              </div>
+              <div className="theme-switcher-row" role="radiogroup" aria-label="이 시트의 요약 양식 선택">
+                {SHEET_THEMES.map((themeMeta) => {
+                  const isCurrent = activeSheet.theme === themeMeta.id;
+                  return (
+                    <button
+                      key={themeMeta.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={isCurrent}
+                      className={isCurrent ? 'theme-chip is-active' : 'theme-chip'}
+                      onClick={() => onChangeSheetTheme(activeSheet.id, themeMeta.id)}
+                    >
+                      <span className="theme-chip-badge">{themeMeta.badge}</span>
+                      <span className="theme-chip-name">{themeMeta.shortLabel}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             <div className="control-pair">
               <span className="control-label">시각화 자료</span>
               <div className="radio-segment" role="radiogroup" aria-label="이 시트의 시각화 자료 포함 여부">
@@ -208,6 +246,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
             <div className="sheet-paper-frame">
               <NoteSheetView
                 sheet={activeSheet.data}
+                theme={activeSheet.theme}
                 includeDiagram={activeSheet.includeDiagram}
                 sheetNumber={activeIndex + 1}
                 totalSheets={sheets.length}
@@ -357,6 +396,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
           <div key={`export-${item.id}`} className="export-offscreen-item">
             <NoteSheetView
               sheet={item.data}
+              theme={item.theme}
               includeDiagram={item.includeDiagram}
               sheetNumber={idx + 1}
               totalSheets={sheets.length}

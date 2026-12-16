@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { InputNoteItem, ModelConfig, ReviewSheetItem } from './types';
+import { InputNoteItem, ModelConfig, ReviewSheetItem, SheetThemeId } from './types';
+import { DEFAULT_SHEET_THEME } from './lib/themes';
 import { createTextInputItem, filesToInputItems } from './lib/preprocess';
 import { generateSummarySheet } from './lib/aiClient';
 import { createSampleReviewDeck } from './lib/sampleDeck';
@@ -21,6 +22,7 @@ export const App: React.FC = () => {
   const [errorMessage, setErrorMessage] = useState('');
 
   const [reviewSheets, setReviewSheets] = useState<ReviewSheetItem[]>([]);
+  const [defaultTheme, setDefaultTheme] = useState<SheetThemeId>(DEFAULT_SHEET_THEME);
   const [lastGeneratedTopic, setLastGeneratedTopic] = useState('');
   const [activeSheetId, setActiveSheetId] = useState('');
 
@@ -99,6 +101,7 @@ export const App: React.FC = () => {
           item,
           userTopic: topicInput,
           config: modelConfig,
+          theme: defaultTheme,
         });
         created.push({
           id: `sheet-${item.id}`,
@@ -106,6 +109,7 @@ export const App: React.FC = () => {
           inputLabel: item.label,
           sourceItem: item,
           data,
+          theme: defaultTheme,
           includeDiagram: true,
           revisionPrompt: '',
           status: 'ready',
@@ -142,11 +146,22 @@ export const App: React.FC = () => {
   };
 
   const handleLoadSampleDeck = () => {
-    const samples = createSampleReviewDeck();
+    const samples = createSampleReviewDeck(defaultTheme);
     setReviewSheets(samples);
     setActiveSheetId(samples[0]?.id || '');
     setErrorMessage('');
     setActiveView('review');
+  };
+
+  const handleChangeSheetTheme = (sheetId: string, theme: SheetThemeId) => {
+    setReviewSheets((prev) =>
+      prev.map((sheet) => (sheet.id === sheetId ? { ...sheet, theme } : sheet))
+    );
+  };
+
+  const handleApplyThemeToAll = (theme: SheetThemeId) => {
+    setDefaultTheme(theme);
+    setReviewSheets((prev) => prev.map((sheet) => ({ ...sheet, theme })));
   };
 
   const handleToggleIncludeDiagram = (id: string, include: boolean) => {
@@ -188,6 +203,7 @@ export const App: React.FC = () => {
         item: target.sourceItem,
         userTopic: topicInput,
         config: modelConfig,
+        theme: target.theme,
         previousSheet: target.data,
         revisionRequest: target.revisionPrompt,
       });
@@ -250,11 +266,13 @@ export const App: React.FC = () => {
         <InputWorkspace
           items={inputItems}
           topicInput={topicInput}
+          defaultTheme={defaultTheme}
           isGenerating={isGenerating}
           progressText={progressText}
           errorMessage={errorMessage}
           hasApiKey={Boolean(modelConfig.apiKey.trim())}
           onTopicChange={setTopicInput}
+          onDefaultThemeChange={setDefaultTheme}
           onAddFiles={handleAddFiles}
           onAddTextNote={handleAddTextNote}
           onRemoveItem={handleRemoveItem}
@@ -270,6 +288,8 @@ export const App: React.FC = () => {
           activeSheetId={activeSheetId}
           onSelectSheet={setActiveSheetId}
           onToggleIncludeDiagram={handleToggleIncludeDiagram}
+          onChangeSheetTheme={handleChangeSheetTheme}
+          onApplyThemeToAll={handleApplyThemeToAll}
           onChangeRevisionPrompt={handleChangeRevisionPrompt}
           onRegenerateSheet={handleRegenerateSheet}
           onRestorePreviousSheet={handleRestorePreviousSheet}

@@ -59,11 +59,10 @@ export const Masthead: React.FC<MastheadProps> = ({
 
           <button
             type="button"
-            className="settings-trigger"
+            className={hasKey ? 'settings-trigger is-configured' : 'settings-trigger'}
             onClick={onOpenSettings}
           >
-            <span className={hasKey ? 'status-dot is-connected' : 'status-dot'} aria-hidden="true" />
-            <span>{hasKey ? `${providerLabel} · ${modelConfig.model}` : '모델 연결 설정'}</span>
+            <span>{hasKey ? `연결됨 · ${providerLabel} (${modelConfig.model})` : '모델 연결 설정'}</span>
           </button>
         </nav>
       </div>

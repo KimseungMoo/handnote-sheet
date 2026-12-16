@@ -2,8 +2,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { parseSheetJson } from '../lib/aiClient';
 import { buildPdfOutputs, CapturedSheet } from '../lib/exporter';
 import { createTextInputItem } from '../lib/preprocess';
+import { createSampleReviewDeck } from '../lib/sampleDeck';
 import { clearModelConfig, createDefaultModelConfig, loadModelConfig, saveModelConfig } from '../lib/storage';
-import { sanitizeAndSketchifySvg } from '../lib/svgSketch';
+import { buildThemeConceptSvg, formatDiagramSvgForTheme, sanitizeAndSketchifySvg } from '../lib/svgSketch';
+import { DEFAULT_SHEET_THEME, SHEET_THEMES, getSheetThemeMeta } from '../lib/themes';
 
 const TINY_PNG_DATA_URL =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
@@ -144,5 +146,54 @@ describe('handnote-sheet core logic', () => {
     const cleared = clearModelConfig();
     expect(cleared.apiKey).toBe('');
     expect(loadModelConfig().apiKey).toBe('');
+  });
+
+  it('provides all 5 sheet themes with v1 as default and formats SVG per theme safely', () => {
+    expect(DEFAULT_SHEET_THEME).toBe('v1');
+    expect(SHEET_THEMES.map((t) => t.id)).toEqual(['v1', 'v2', 'v3', 'v4', 'v5']);
+    expect(getSheetThemeMeta('v5').exportBg).toBe('#141821');
+    expect(getSheetThemeMeta(undefined).id).toBe('v1');
+
+    const sampleDeck = createSampleReviewDeck();
+    expect(sampleDeck).toHaveLength(2);
+    expect(sampleDeck[0].theme).toBe('v1');
+    expect(sampleDeck[0].data.sections).toHaveLength(3);
+    expect(sampleDeck[0].data.diagram.svg).toContain('프롬프트 결합');
+    expect(sampleDeck[1].data.diagram.svg).toContain('304 본문 생략');
+    expect(sampleDeck[1].data.diagram.svg).toContain('200 새 본문');
+
+    // Empty or sanitized-to-empty SVG must fall back to a concept diagram
+    const emptyAfterStrip = formatDiagramSvgForTheme(
+      '<svg viewBox="0 0 200 100"><script>alert(1)</script></svg>',
+      'v2',
+      sampleDeck[0].data
+    );
+    expect(emptyAfterStrip).toContain('data-auto-concept="true"');
+    expect(emptyAfterStrip).toContain('<rect');
+
+    const customSvg = `<svg viewBox="0 0 400 200" xmlns="http://www.w3.org/2000/svg">
+      <rect x="20" y="30" width="120" height="60" fill="#FFFFFF" stroke="#122033" />
+      <line x1="140" y1="60" x2="240" y2="60" stroke="#1B4FD8" />
+      <text x="80" y="65" font-size="18" fill="#122033">구조 비교</text>
+    </svg>`;
+
+    // Precision blueprint v2 keeps geometric primitives and crisp tone
+    const v2Svg = formatDiagramSvgForTheme(customSvg, 'v2');
+    expect(v2Svg).toContain('<rect');
+    expect(v2Svg).toContain('#1C252C');
+
+    // Dark slate v5 remaps white/navy colors to chalk/slate tones
+    const v5Svg = formatDiagramSvgForTheme(customSvg, 'v5');
+    expect(v5Svg).not.toContain('fill="#FFFFFF"');
+    expect(v5Svg).toContain('#1A202C');
+    expect(v5Svg).toContain('#7CC4FA');
+
+    // Auto-concept diagrams re-render uniquely for every theme
+    for (const themeMeta of SHEET_THEMES) {
+      const auto = buildThemeConceptSvg(themeMeta.id, sampleDeck[1].data);
+      const formatted = formatDiagramSvgForTheme(auto, themeMeta.id, sampleDeck[1].data);
+      expect(formatted).toContain('data-auto-concept="true"');
+      expect(formatted).toContain('<svg');
+    }
   });
 });
