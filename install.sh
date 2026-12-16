@@ -3,13 +3,13 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PORT="18765"
-BIND_HOST="127.0.0.1"
 OPEN_BROWSER=1
 
 PLIST_LABEL="local.handnote-sheet"
 LAUNCH_AGENT="$HOME/Library/LaunchAgents/${PLIST_LABEL}.plist"
 APP_SUPPORT_DIR="$HOME/Library/Application Support/handnote-sheet"
 SITE_DIR="${APP_SUPPORT_DIR}/site"
+SERVER_SCRIPT_DEST="${APP_SUPPORT_DIR}/local_server.py"
 LOG_DIR="${APP_SUPPORT_DIR}/logs"
 APP_BUNDLE="$HOME/Applications/필기결.app"
 
@@ -55,6 +55,18 @@ ensure_target_port_available() {
   done < <(lsof -nP -t -iTCP:"$PORT" -sTCP:LISTEN 2>/dev/null || true)
 }
 
+detect_tailscale_bin() {
+  if command -v tailscale >/dev/null 2>&1; then
+    command -v tailscale
+    return 0
+  fi
+  if [[ -x /Applications/Tailscale.app/Contents/MacOS/Tailscale ]]; then
+    echo "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
+    return 0
+  fi
+  return 1
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --port)
@@ -91,13 +103,18 @@ if ! command -v npm >/dev/null 2>&1; then
   exit 1
 fi
 
+if [[ ! -f "${SCRIPT_DIR}/scripts/local_server.py" ]]; then
+  echo "오류: scripts/local_server.py 파일을 찾을 수 없습니다." >&2
+  exit 1
+fi
+
 PYTHON_BIN="$(command -v python3 || true)"
 if [[ -z "$PYTHON_BIN" && -x /usr/bin/python3 ]]; then
   PYTHON_BIN="/usr/bin/python3"
 fi
 
-if [[ -z "$PYTHON_BIN" ]] || ! "$PYTHON_BIN" -c "import http.server" >/dev/null 2>&1; then
-  echo "오류: python3 및 http.server 모듈을 실행할 수 없습니다." >&2
+if [[ -z "$PYTHON_BIN" ]] || ! "$PYTHON_BIN" -c "import http.server, ipaddress" >/dev/null 2>&1; then
+  echo "오류: python3 및 표준 라이브러리(http.server, ipaddress)를 실행할 수 없습니다." >&2
   exit 1
 fi
 
@@ -138,10 +155,13 @@ rm -rf "$SITE_DIR"
 mv "$TMP_SITE_DIR" "$SITE_DIR"
 TMP_SITE_DIR=""
 
+cp "${SCRIPT_DIR}/scripts/local_server.py" "$SERVER_SCRIPT_DEST"
+chmod 700 "$SERVER_SCRIPT_DEST"
+
 echo "3/4 LaunchAgent 등록 및 시작 중..."
 ESC_PYTHON_BIN="$(xml_escape "$PYTHON_BIN")"
+ESC_SERVER_SCRIPT="$(xml_escape "$SERVER_SCRIPT_DEST")"
 ESC_PORT="$(xml_escape "$PORT")"
-ESC_BIND_HOST="$(xml_escape "$BIND_HOST")"
 ESC_SITE_DIR="$(xml_escape "$SITE_DIR")"
 ESC_STDOUT_LOG="$(xml_escape "${LOG_DIR}/server.log")"
 ESC_STDERR_LOG="$(xml_escape "${LOG_DIR}/server-error.log")"
@@ -156,11 +176,9 @@ cat > "$LAUNCH_AGENT" << EOF
   <key>ProgramArguments</key>
   <array>
     <string>${ESC_PYTHON_BIN}</string>
-    <string>-m</string>
-    <string>http.server</string>
+    <string>${ESC_SERVER_SCRIPT}</string>
+    <string>--port</string>
     <string>${ESC_PORT}</string>
-    <string>--bind</string>
-    <string>${ESC_BIND_HOST}</string>
     <string>--directory</string>
     <string>${ESC_SITE_DIR}</string>
   </array>
@@ -229,9 +247,23 @@ EOF
 chmod +x "${APP_BUNDLE}/Contents/MacOS/launch-handnote-sheet"
 codesign --force --sign - "$APP_BUNDLE" >/dev/null 2>&1 || true
 
+TS_IP=""
+TS_DNS=""
+if TS_BIN="$(detect_tailscale_bin)"; then
+  TS_IP="$("$TS_BIN" ip -4 2>/dev/null | head -n 1 || true)"
+  TS_DNS="$("$TS_BIN" status --json 2>/dev/null | "$PYTHON_BIN" -c "import json,sys; d=json.load(sys.stdin); print((d.get('Self') or {}).get('DNSName','').rstrip('.'))" 2>/dev/null || true)"
+fi
+
 echo ""
 echo "설치가 완료되었습니다."
 echo "- 로컬 접속 주소: http://127.0.0.1:${PORT}/"
+if [[ -n "$TS_IP" ]]; then
+  echo "- Tailscale IP 접속 주소: http://${TS_IP}:${PORT}/"
+fi
+if [[ -n "$TS_DNS" ]]; then
+  echo "- Tailscale MagicDNS 접속 주소: http://${TS_DNS}:${PORT}/"
+fi
+echo "- 일반 Wi-Fi/LAN IP 접속은 차단되고 루프백 및 Tailscale 대역만 허용됩니다."
 echo "- Spotlight 또는 ~/Applications/필기결.app 에서 바로 열 수 있습니다."
 
 if [[ "$OPEN_BROWSER" -eq 1 ]]; then

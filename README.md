@@ -28,12 +28,15 @@ bash install.sh
 
 - 기본 실행(`bash install.sh`):
   - `npm ci`(또는 `npm install`) 및 `npm run build` 실행
-  - `~/Library/LaunchAgents/local.handnote-sheet.plist` 등록 및 `127.0.0.1:18765` 로컬 서버 시작
+  - `~/Library/LaunchAgents/local.handnote-sheet.plist` 등록 및 로컬 서버(`18765` 포트) 시작
   - Spotlight 및 `~/Applications/필기결.app` 런처 설치 후 브라우저에서 `http://127.0.0.1:18765/` 열기
+- Tailscale 접속:
+  - 설치된 서버는 루프백(`127.0.0.1`)과 Tailscale 인터페이스(`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) 접속만 허용하고 일반 Wi-Fi/LAN 평문 접속은 차단합니다.
+  - 맥북에어나 다른 Tailscale 기기에서 `http://<Tailscale-IP>:18765/` 또는 `http://<MagicDNS-도메인>:18765/`(포트 `:18765` 포함)로 바로 접속할 수 있습니다.
+  - 아이패드 사파리 공유 시트 등 HTTPS 보안 컨텍스트가 필요하면 `tailscale serve --bg --https=8443 http://127.0.0.1:18765`를 함께 열어 `https://<MagicDNS-도메인>:8443/`로 접속하세요.
 - 선택 옵션:
   - `--port <포트>`: 기본 포트 `18765` 대신 다른 포트 지정 (`1024~65535`)
   - `--no-open`: 설치 후 브라우저 자동 열기 생략
-- 보안 참고: 브라우저 로컬 저장소에 API 키를 보관하므로 로컬 서버는 항상 루프백(`127.0.0.1`)에만 열립니다. 아이패드에서 쓰려면 평문 HTTP LAN 노출 대신 GitHub Pages 등 HTTPS 정적 호스팅이나 Tailscale Serve 같은 HTTPS 터널로 연결하세요.
 
 ### 제거
 
