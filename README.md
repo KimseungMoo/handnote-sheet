@@ -1,20 +1,106 @@
-# 필기결
+<div align="center">
 
-아이패드 노트 앱이나 종이 노트에서 급히 적은 손필기(이미지, PDF)와 텍스트 메모를 한 번에 입력해, 5가지 요약 시트 시안 중 원하는 양식으로 깔끔하게 정리해 주는 로컬 정적 웹 앱(PWA)입니다.
+# 필기결 (Handnote Sheet)
 
-## macOS 로컬 설치 및 실행
+**거친 손필기와 단편 메모를 한눈에 복습하는 시각 요약 시트로 엮어 주는 로컬 웹 앱(PWA)**
 
-별도 원격 서버 없이 macOS 로컬에 설치해 로그인 시 자동 실행할 수 있습니다. 설치 시 정적 빌드 결과물을 `~/Library/Application Support/handnote-sheet/site`에 배포하므로 설치 후 다운로드한 임시 폴더를 지워도 동작합니다.
+[![macOS](https://img.shields.io/badge/macOS-Homebrew%20지원-16263E?style=flat-square)](https://github.com/KimseungMoo/homebrew-tap)
+[![PWA](https://img.shields.io/badge/iPadOS-홈%20화면%20앱%20지원-C83E2B?style=flat-square)](#아이패드-홈-화면에-앱처럼-추가하기)
+[![Local First](https://img.shields.io/badge/Network-Loopback%20%2B%20Tailscale%20전용-2E6B52?style=flat-square)](#보안-및-프라이버시)
 
-### 방법 1: Git 없이 바로 설치
+<br />
+
+![필기결 입력 작업대 및 5종 시안 미리보기](docs/images/01-input-workspace.png)
+
+</div>
+
+---
+
+## 왜 필기결인가요?
+
+아이패드 노트 앱이나 종이 노트에 급히 적은 필기는 다시 펼쳐 보기 어렵습니다. **필기결**은 여러 장의 손필기 이미지, 다중 페이지 PDF, 텍스트 메모를 한 번에 입력받아 핵심 구조와 도식이 정리된 요약 시트로 변환해 주는 **로컬 전용 정적 웹 앱**입니다.
+
+- **계정 가입·클라우드 업로드 없음**: 내 Mac에서 로컬 서버로 바로 띄우고, 필요하면 Tailscale로 아이패드에서도 안전하게 접속합니다.
+- **뽑기 전 5종 시안 실시간 미리보기**: 만년필 연구 노트, 제도판, 북 스프레드, 형광펜 스케치노트, 다크 슬레이트까지 5가지 양식을 미리 확인하고 고를 수 있습니다.
+- **구독 AI와 API 키 모두 지원**: API 키 없이 내 Mac에 로그인된 구독 AI CLI(Antigravity, Claude, Codex)를 바로 연결하거나, 브라우저에서 직접 API 키(Gemini, Claude, OpenAI 호환)를 호출할 수 있습니다.
+- **시트별 미세 조정 및 내보내기**: 시트마다 양식 변경, 시각화 도식 포함/제외, 수정 요청사항 반영 재생성, 선택 시트 제외 후 **통합 PDF(기본) · 개별 PDF · PNG**로 저장합니다.
+
+---
+
+## 화면 미리보기
+
+<table>
+  <tr>
+    <td width="50%">
+      <strong>시트 리뷰 (v1 만년필 연구 노트)</strong><br />
+      <sub>좌측 키워드 여백, 자동 생성 벡터 도식, 시트별 제외·재생성·PDF 통합 저장</sub>
+      <br /><br />
+      <img src="docs/images/03-review-v1.png" alt="시트 리뷰 v1 만년필 연구 노트" />
+    </td>
+    <td width="50%">
+      <strong>시트 리뷰 (v5 아이패드 다크 슬레이트)</strong><br />
+      <sub>야간 복습과 아이패드 화면에 맞춘 다크 톤 요약 시트</sub>
+      <br /><br />
+      <img src="docs/images/04-review-v5.png" alt="시트 리뷰 v5 다크 슬레이트" />
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <strong>구독 AI (로컬 CLI) · API 키 자유 선택</strong><br />
+      <sub>연결 방식(구독 AI / API 키)과 공급자(Antigravity, Claude, Codex, Gemini, OpenAI 호환)를 원하는 대로 전환</sub>
+      <br /><br />
+      <img src="docs/images/02-model-settings.png" alt="AI 모델 연결 설정 화면" />
+    </td>
+  </tr>
+</table>
+
+### 5종 요약 시트 시안
+
+| 코드 | 시안 이름 | 특징 |
+| :---: | --- | --- |
+| **v1** | 만년필 연구 노트 *(기본)* | 따뜻한 미색 종이 바탕, 좌측 키워드 여백, 차분한 연구 노트 구도 |
+| **v2** | 제도판 아키텍처 시트 | 공학 도면 그리드와 번호 핀 기반의 구조 비교·설계 정리 |
+| **v3** | 에디토리얼 북 스프레드 | 출판물 단 구성과 정돈된 타이포그래피 중심의 읽기형 시트 |
+| **v4** | 형광펜 스터디 스케치노트 | 핵심 개념을 형광펜 하이라이트와 손그림 느낌 도식으로 강조 |
+| **v5** | 아이패드 다크 슬레이트 | 눈부심을 줄인 어두운 슬레이트 배경과 고대비 포인트 |
+
+---
+
+## 가장 쉬운 설치 방법 (macOS)
+
+### 방법 1: Homebrew로 30초 설치 *(추천)*
+
+Node.js나 별도 빌드 도구 없이 바로 설치하고, 재부팅 후 로그인 시 자동 실행까지 한 번에 등록됩니다.
 
 ```bash
-curl -fL https://github.com/KimseungMoo/handnote-sheet/archive/refs/heads/main.tar.gz | tar -xz
-cd handnote-sheet-main
-bash install.sh
+brew install KimseungMoo/tap/handnote-sheet
+brew services start handnote-sheet
+handnote-sheet open
 ```
 
-### 방법 2: Git 클론 후 설치 및 업데이트
+- 기본 접속 주소: `http://127.0.0.1:18765/`
+- 업데이트: `brew upgrade handnote-sheet && brew services restart handnote-sheet`
+- 중지 및 제거:
+  ```bash
+  brew services stop handnote-sheet
+  brew uninstall handnote-sheet
+  ```
+
+### 방법 2: 스크립트 한 줄 설치 *(Git 없이, Spotlight 런처 포함)*
+
+Node.js가 설치된 macOS에서 소스 빌드로 설치하고 `~/Applications/필기결.app` Spotlight 런처까지 함께 만들려면 아래 명령을 실행하세요.
+
+```bash
+curl -fL https://github.com/KimseungMoo/handnote-sheet/archive/refs/heads/main.tar.gz | tar -xz \
+  && cd handnote-sheet-main \
+  && bash install.sh
+```
+
+- 설치 시 `~/Library/Application Support/handnote-sheet/site`에 배포되고 `LaunchAgent`가 등록되므로, 설치 후 내려받은 임시 폴더를 지워도 재부팅 시 자동 실행됩니다.
+- 선택 옵션: `bash install.sh --port 19000` (포트 변경), `bash install.sh --no-open` (브라우저 자동 열기 생략)
+- 제거: `bash uninstall.sh`
+
+### 방법 3: Git 클론 후 설치 및 업데이트
 
 ```bash
 git clone https://github.com/KimseungMoo/handnote-sheet.git
@@ -24,36 +110,60 @@ bash install.sh
 
 업데이트할 때는 저장소 폴더에서 `git pull && bash install.sh`를 실행하면 됩니다.
 
-### 설치 스크립트 동작 및 옵션
+---
 
-- 기본 실행(`bash install.sh`):
-  - `npm ci`(또는 `npm install`) 및 `npm run build` 실행
-  - `~/Library/LaunchAgents/local.handnote-sheet.plist` 등록 및 로컬 서버(`18765` 포트) 시작
-  - Spotlight 및 `~/Applications/필기결.app` 런처 설치 후 브라우저에서 `http://127.0.0.1:18765/` 열기
-- Tailscale 접속:
-  - 설치된 서버는 루프백(`127.0.0.1`)과 Tailscale 인터페이스(`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) 접속만 허용하고 일반 Wi-Fi/LAN 평문 접속은 차단합니다.
-  - 같은 Tailscale 네트워크의 다른 기기에서 `http://<Tailscale-IP>:18765/` 또는 `http://<MagicDNS-도메인>:18765/`(포트 `:18765` 포함)로 바로 접속할 수 있습니다.
-  - 아이패드 사파리 공유 시트 등 HTTPS 보안 컨텍스트가 필요하면 `tailscale serve --bg --https=8443 http://127.0.0.1:18765`를 함께 열어 `https://<MagicDNS-도메인>:8443/`로 접속하세요.
-- 선택 옵션:
-  - `--port <포트>`: 기본 포트 `18765` 대신 다른 포트 지정 (`1024~65535`)
-  - `--no-open`: 설치 후 브라우저 자동 열기 생략
+## 아이패드 홈 화면에 앱처럼 추가하기
 
-### 제거
+Mac에서 필기결을 실행해 두고 같은 [Tailscale](https://tailscale.com/) 계정에 연결된 아이패드로 접속하면, 주소창 없이 일반 아이패드 앱처럼 전체 화면으로 쓸 수 있습니다.
 
-```bash
-bash uninstall.sh
-```
+![아이패드 Safari 홈 화면 추가 3단계 가이드](docs/images/05-ipad-home-guide.svg)
 
-`LaunchAgent`, `~/Library/Application Support/handnote-sheet`, `~/Applications/필기결.app`을 모두 정리합니다.
+1. **Tailscale 주소 확인**: Mac 터미널에서 `tailscale ip -4`로 IP(`100.x.x.x`)를 확인합니다. (MagicDNS를 쓰면 `http://<호스트명>.ts.net:18765/`도 가능합니다.)
+2. **아이패드 Safari로 열기**: 주소창에 `http://<Mac의 Tailscale IP>:18765/`를 입력해 접속합니다.
+3. **공유 버튼 누르기**: Safari 상단 우측의 **공유 아이콘**(네모에 위쪽 화살표)을 누릅니다.
+4. **홈 화면에 추가**: 메뉴를 아래로 내려 **홈 화면에 추가**를 선택하고 이름을 `필기결`로 확인한 뒤 **추가**를 누릅니다.
+5. **실행 및 Split View 활용**: 홈 화면의 **필기결** 아이콘을 눌러 열고, 굿노트·노트+ 등 필기 앱과 Split View로 나란히 둔 채 이미지나 PDF를 끌어다 놓아 바로 정리할 수 있습니다.
 
-## 주요 기능
+> [!TIP]
+> 아이패드 Safari의 네이티브 공유 시트(PDF를 다른 앱으로 직접 보내기) 등 HTTPS 보안 컨텍스트가 필요하면 Mac에서 아래 명령을 함께 실행해 HTTPS 주소를 열어 두세요.
+> ```bash
+> tailscale serve --bg --https=8443 http://127.0.0.1:18765
+> ```
+> 이후 아이패드에서 `https://<MagicDNS-도메인>:8443/`로 접속해 홈 화면에 추가하면 됩니다.
 
-- **다중 입력 및 텍스트 단독 입력**: 여러 장의 이미지(`PNG`, `JPG`, `WEBP`), 다중 페이지 `PDF`(페이지별 자동 분리), 클립보드 붙여넣기, 직접 입력한 텍스트 메모를 한 번에 처리합니다.
-- **주제 선택 입력**: 주제를 비워 두면 필기 내용과 도해 맥락을 읽어 주제를 스스로 판단하고, 주제를 입력하면 해당 주제를 기준으로 정리합니다.
-- **5종 요약 시트 시안 선택 및 자동 시각화**: 기본값인 `v1` 만년필 연구 노트 외에도 `v2` 제도판 아키텍처 시트, `v3` 에디토리얼 북 스프레드, `v4` 형광펜 스터디 스케치노트, `v5` 아이패드 다크 슬레이트까지 5가지 시트 양식을 모두 옵션으로 제공합니다. 그림 없이 텍스트만 넣은 메모에도 선택한 시안 성격에 맞는 벡터 SVG 도식을 자동으로 생성해 넣습니다.
-- **시트별 리뷰·양식 전환·재생성**: 생성된 시트를 하나씩 검토하면서 시트마다 양식(`v1`~`v5`)을 바꾸거나 `전체 시트에 적용`할 수 있고, `시각화 자료 포함 / 제외` 전환 및 수정 요청사항을 반영한 개별 재생성(이전 결과 되돌리기 포함)을 지원합니다.
-- **PDF 통합·개별 저장 및 PNG 내보내기**: 최종 리뷰 후 `PDF 문서` 또는 `PNG 이미지`로 내려받습니다. `PDF 문서` 선택 시 **하나의 PDF로 통합** 옵션이 기본으로 켜져 있으며, 끄면 시트별 개별 PDF 파일로 각각 저장됩니다.
-- **구독 AI 로컬 브릿지 및 API 키 직접 연결**: 모델 연결 설정에서 **구독 AI (로컬 CLI)**(Antigravity `agy`, Claude Code `claude`, Codex `codex`) 또는 **API 키 직접 연결**(Google Gemini, Anthropic Claude, OpenAI 호환) 중 원하는 공급자를 자유롭게 선택할 수 있습니다. 로컬 구독 브릿지는 루프백·Tailscale 신뢰 네트워크 전용이며 Same-Origin·Host 검증이 적용됩니다.
+---
+
+## AI 모델 연결 안내
+
+우측 상단 **모델 연결 설정**에서 두 가지 연결 방식을 자유롭게 전환할 수 있습니다.
+
+### 1. 구독 AI (로컬 CLI 브릿지)
+
+별도 API 키를 발급받지 않고, Mac에 설치·로그인되어 있는 구독 AI CLI를 로컬 서버가 직접 호출합니다.
+
+| 공급자 | 로컬 CLI | 비고 |
+| --- | :---: | --- |
+| **Antigravity** | `agy` | 설치된 모델 목록 자동 감지 (Gemini · Claude 구독 풀) |
+| **Claude** | `claude` | Claude Code 구독 CLI (`sonnet`, `opus`, `haiku`) |
+| **Codex** | `codex` | ChatGPT 구독 CLI (`gpt-5.4`, `gpt-5.4-mini`, `o3`, 이미지 첨부 지원) |
+
+### 2. API 키 직접 연결
+
+로컬 브릿지 없이 브라우저에서 모델 API를 직접 호출합니다. API 키는 기기 브라우저(`localStorage` 또는 탭 종료 시 삭제되는 `sessionStorage`)에만 보관됩니다.
+
+- **Google Gemini** (`gemini-2.5-flash`, `gemini-2.5-pro` 등)
+- **Anthropic Claude** (`claude-sonnet-4-20250514`, `claude-opus-4-20250514` 등)
+- **OpenAI 호환** (`gpt-4.1-mini`, `gpt-4.1`, `gpt-4o` 및 OpenRouter 등 호환 HTTPS 엔드포인트)
+
+---
+
+## 보안 및 프라이버시
+
+- **신뢰 네트워크 전용 바인딩**: 로컬 서버(`scripts/local_server.py`)는 루프백(`127.0.0.1`, `::1`)과 검증된 Tailscale 인터페이스(`100.64.0.0/10`, `fd7a:115c:a1e0::/48`) 접속만 허용하며, 일반 Wi-Fi/LAN 평문 접속은 차단합니다.
+- **CSRF · DNS Rebinding 방어**: 구독 브릿지 API(`/api/subscription/*`)는 허용된 `Host` 헤더, Same-Origin `Origin` 헤더, `application/json` Content-Type, 동시 실행 제한(최대 2건)을 검증합니다.
+- **임시 파일 즉시 삭제**: 구독 AI 호출 시 손필기 이미지는 격리된 임시 폴더에 잠깐 저장된 뒤 응답 직후 즉시 삭제됩니다.
+
+---
 
 ## 개발 모드 실행 및 테스트
 
@@ -67,4 +177,5 @@ npm run dev
 ```bash
 npm test
 npm run build
+python3 -m unittest discover -s scripts -p 'test_*.py' -v
 ```
