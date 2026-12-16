@@ -18,6 +18,7 @@ interface ReviewWorkspaceProps {
   activeSheetId: string;
   onSelectSheet: (id: string) => void;
   onToggleIncludeDiagram: (id: string, include: boolean) => void;
+  onToggleExcludeSheet: (id: string, excluded: boolean) => void;
   onChangeSheetTheme: (id: string, theme: SheetThemeId) => void;
   onApplyThemeToAll: (theme: SheetThemeId) => void;
   onChangeRevisionPrompt: (id: string, prompt: string) => void;
@@ -31,6 +32,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
   activeSheetId,
   onSelectSheet,
   onToggleIncludeDiagram,
+  onToggleExcludeSheet,
   onChangeSheetTheme,
   onApplyThemeToAll,
   onChangeRevisionPrompt,
@@ -54,6 +56,9 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
 
   const activeSheet = sheets.find((s) => s.id === activeSheetId) || sheets[0];
   const activeIndex = sheets.findIndex((s) => s.id === activeSheet?.id);
+  const includedSheets = sheets.filter((s) => !s.excluded);
+  const excludedCount = sheets.length - includedSheets.length;
+  const activeIncludedIndex = includedSheets.findIndex((s) => s.id === activeSheet?.id);
 
   if (!activeSheet) {
     return null;
@@ -61,28 +66,30 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
 
   const getDownloadButtonLabel = (): string => {
     if (isExporting) return '파일 준비 중...';
+    if (includedSheets.length === 0) return '내보낼 시트를 1장 이상 포함하세요';
     if (exportFormat === 'png') {
-      return sheets.length > 1
-        ? `PNG 이미지 ${sheets.length}장 저장`
+      return includedSheets.length > 1
+        ? `PNG 이미지 ${includedSheets.length}장 저장`
         : 'PNG 이미지 저장';
     }
     if (mergePdf) {
-      return sheets.length > 1
-        ? `통합 PDF 1개로 저장 (${sheets.length}장)`
+      return includedSheets.length > 1
+        ? `통합 PDF 1개로 저장 (${includedSheets.length}장)`
         : 'PDF 문서 저장';
     }
-    return sheets.length > 1
-      ? `개별 PDF ${sheets.length}개로 저장`
+    return includedSheets.length > 1
+      ? `개별 PDF ${includedSheets.length}개로 저장`
       : 'PDF 문서 저장';
   };
 
   const handleExport = async () => {
+    if (includedSheets.length === 0) return;
     setIsExporting(true);
     setExportNotice('');
 
     try {
       const captures: CapturedSheet[] = [];
-      for (const item of sheets) {
+      for (const item of includedSheets) {
         const el = exportNodeRefs.current[item.id];
         if (!el) {
           throw new Error('내보낼 시트 화면을 찾지 못했습니다.');
@@ -136,17 +143,25 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
         <div className="sheet-tabs-bar" role="tablist" aria-label="생성된 요약 시트 목록">
           {sheets.map((item, idx) => {
             const isSelected = item.id === activeSheet.id;
+            const tabClass = [
+              'sheet-tab',
+              isSelected ? 'is-active' : '',
+              item.excluded ? 'is-excluded' : '',
+            ]
+              .filter(Boolean)
+              .join(' ');
             return (
               <button
                 key={item.id}
                 type="button"
                 role="tab"
                 aria-selected={isSelected}
-                className={isSelected ? 'sheet-tab is-active' : 'sheet-tab'}
+                className={tabClass}
                 onClick={() => onSelectSheet(item.id)}
               >
                 <span className="sheet-tab-num">{idx + 1}.</span>
                 <span className="sheet-tab-name">{item.data.title}</span>
+                {item.excluded && <span className="sheet-tab-excluded-tag">제외</span>}
               </button>
             );
           })}
@@ -214,6 +229,30 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
             </div>
 
             <div className="control-pair">
+              <span className="control-label">이 시트 저장</span>
+              <div className="radio-segment" role="radiogroup" aria-label="이 시트의 최종 내보내기 포함 여부">
+                <label className={!activeSheet.excluded ? 'radio-seg-item is-checked' : 'radio-seg-item'}>
+                  <input
+                    type="radio"
+                    name={`exclude-${activeSheet.id}`}
+                    checked={!activeSheet.excluded}
+                    onChange={() => onToggleExcludeSheet(activeSheet.id, false)}
+                  />
+                  <span>포함</span>
+                </label>
+                <label className={activeSheet.excluded ? 'radio-seg-item is-checked' : 'radio-seg-item'}>
+                  <input
+                    type="radio"
+                    name={`exclude-${activeSheet.id}`}
+                    checked={Boolean(activeSheet.excluded)}
+                    onChange={() => onToggleExcludeSheet(activeSheet.id, true)}
+                  />
+                  <span>제외</span>
+                </label>
+              </div>
+            </div>
+
+            <div className="control-pair">
               <span className="control-label">원본 필기 나란히 보기</span>
               <button
                 type="button"
@@ -243,13 +282,25 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
               </aside>
             )}
 
-            <div className="sheet-paper-frame">
+            <div className={activeSheet.excluded ? 'sheet-paper-frame is-excluded' : 'sheet-paper-frame'}>
+              {activeSheet.excluded && (
+                <div className="sheet-excluded-banner" role="status">
+                  <span>이 시트는 최종 저장(PDF·PNG)에서 제외되었습니다.</span>
+                  <button
+                    type="button"
+                    className="text-link-btn"
+                    onClick={() => onToggleExcludeSheet(activeSheet.id, false)}
+                  >
+                    다시 포함하기
+                  </button>
+                </div>
+              )}
               <NoteSheetView
                 sheet={activeSheet.data}
                 theme={activeSheet.theme}
                 includeDiagram={activeSheet.includeDiagram}
-                sheetNumber={activeIndex + 1}
-                totalSheets={sheets.length}
+                sheetNumber={activeIncludedIndex >= 0 ? activeIncludedIndex + 1 : activeIndex + 1}
+                totalSheets={activeIncludedIndex >= 0 ? includedSheets.length : sheets.length}
               />
             </div>
           </div>
@@ -336,9 +387,11 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                 <div className="merge-option-copy">
                   <span className="merge-option-title">하나의 PDF로 통합</span>
                   <span className="merge-option-desc">
-                    {mergePdf
-                      ? `시트 ${sheets.length}장을 PDF 파일 1개로 묶어 저장합니다.`
-                      : `시트 ${sheets.length}장을 각각의 PDF 파일 ${sheets.length}개로 나눠 저장합니다.`}
+                    {includedSheets.length === 0
+                      ? '저장할 시트가 모두 제외되어 있습니다.'
+                      : mergePdf
+                        ? `포함된 시트 ${includedSheets.length}장을 PDF 파일 1개로 묶어 저장합니다.${excludedCount > 0 ? ` (${excludedCount}장 제외됨)` : ''}`
+                        : `포함된 시트 ${includedSheets.length}장을 각각의 PDF 파일 ${includedSheets.length}개로 나눠 저장합니다.${excludedCount > 0 ? ` (${excludedCount}장 제외됨)` : ''}`}
                   </span>
                 </div>
                 <button
@@ -356,9 +409,11 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
 
             {exportFormat === 'png' && (
               <p className="export-hint-text">
-                {sheets.length > 1
-                  ? `시각화 포함/제외 설정이 반영된 시트 ${sheets.length}장을 고해상도 PNG 파일로 각각 저장합니다.`
-                  : '현재 시트를 고해상도 PNG 이미지로 저장합니다.'}
+                {includedSheets.length === 0
+                  ? '저장할 시트가 모두 제외되어 있습니다.'
+                  : includedSheets.length > 1
+                    ? `포함된 시트 ${includedSheets.length}장을 고해상도 PNG 파일로 각각 저장합니다.${excludedCount > 0 ? ` (${excludedCount}장 제외됨)` : ''}`
+                    : `현재 포함된 시트 1장을 고해상도 PNG 이미지로 저장합니다.${excludedCount > 0 ? ` (${excludedCount}장 제외됨)` : ''}`}
               </p>
             )}
 
@@ -381,7 +436,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
             <button
               type="button"
               className="primary-cta"
-              disabled={isExporting}
+              disabled={isExporting || includedSheets.length === 0}
               onClick={() => void handleExport()}
             >
               {getDownloadButtonLabel()}
@@ -392,14 +447,14 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
 
       {/* Offscreen fixed-width 794px capture stage so mobile/desktop exports always keep notebook proportions */}
       <div className="export-offscreen-stage" aria-hidden="true">
-        {sheets.map((item, idx) => (
+        {includedSheets.map((item, idx) => (
           <div key={`export-${item.id}`} className="export-offscreen-item">
             <NoteSheetView
               sheet={item.data}
               theme={item.theme}
               includeDiagram={item.includeDiagram}
               sheetNumber={idx + 1}
-              totalSheets={sheets.length}
+              totalSheets={includedSheets.length}
               sheetRef={(node) => {
                 exportNodeRefs.current[item.id] = node;
               }}

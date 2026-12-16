@@ -52,6 +52,7 @@ export interface ReviewSheetItem {
   previousData?: SummarySheetData;
   theme: SheetThemeId;
   includeDiagram: boolean;
+  excluded?: boolean;
   revisionPrompt: string;
   status: 'ready' | 'regenerating' | 'error';
   errorMessage?: string;

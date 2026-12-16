@@ -176,6 +176,12 @@ export const App: React.FC = () => {
     );
   };
 
+  const handleToggleExcludeSheet = (id: string, excluded: boolean) => {
+    setReviewSheets((prev) =>
+      prev.map((sheet) => (sheet.id === id ? { ...sheet, excluded } : sheet))
+    );
+  };
+
   const handleChangeRevisionPrompt = (id: string, prompt: string) => {
     setReviewSheets((prev) =>
       prev.map((sheet) => (sheet.id === id ? { ...sheet, revisionPrompt: prompt } : sheet))
@@ -294,6 +300,7 @@ export const App: React.FC = () => {
           activeSheetId={activeSheetId}
           onSelectSheet={setActiveSheetId}
           onToggleIncludeDiagram={handleToggleIncludeDiagram}
+          onToggleExcludeSheet={handleToggleExcludeSheet}
           onChangeSheetTheme={handleChangeSheetTheme}
           onApplyThemeToAll={handleApplyThemeToAll}
           onChangeRevisionPrompt={handleChangeRevisionPrompt}
