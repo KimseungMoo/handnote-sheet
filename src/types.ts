@@ -57,7 +57,17 @@ export interface ReviewSheetItem {
   errorMessage?: string;
 }
 
-export type ProviderId = 'agy' | 'gemini' | 'claude' | 'openai';
+export type SubscriptionCliId = 'agy' | 'claude' | 'codex';
+
+export type ProviderId =
+  | 'sub-agy'
+  | 'sub-claude'
+  | 'sub-codex'
+  | 'gemini'
+  | 'claude'
+  | 'openai';
+
+export type ConnectionMode = 'subscription' | 'api-key';
 
 export type PersistMode = 'local' | 'session';
 
@@ -66,13 +76,17 @@ export interface SubscriptionModelOption {
   label: string;
 }
 
-export interface SubscriptionStatus {
+export interface SubscriptionProviderStatus {
   available: boolean;
-  provider: 'agy';
   defaultModel: string;
   models: SubscriptionModelOption[];
   warning?: string;
   error?: string;
+}
+
+export interface SubscriptionStatus {
+  available: boolean;
+  providers: Record<SubscriptionCliId, SubscriptionProviderStatus>;
 }
 
 export interface ModelConfig {

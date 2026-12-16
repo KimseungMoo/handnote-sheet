@@ -19,6 +19,7 @@ from local_server import (  # noqa: E402
     parse_agy_models_output,
     parse_tailscale_ips_from_ifconfig,
     validate_model_id,
+    validate_subscription_cli,
 )
 
 
@@ -181,6 +182,14 @@ utun4: flags=8051<UP,POINTOPOINT,RUNNING,MULTICAST> mtu 1280
         self.assertTrue(is_same_origin_request("https://macbookair.tail16a1b9.ts.net:8443", "macbookair.tail16a1b9.ts.net:8443"))
         self.assertFalse(is_same_origin_request("https://attacker.example", "127.0.0.1:18765"))
         self.assertFalse(is_same_origin_request("null", "127.0.0.1:18765"))
+
+    def test_validate_subscription_cli_allows_only_supported_clis(self) -> None:
+        self.assertEqual(validate_subscription_cli(""), "agy")
+        self.assertEqual(validate_subscription_cli("agy"), "agy")
+        self.assertEqual(validate_subscription_cli("claude"), "claude")
+        self.assertEqual(validate_subscription_cli("codex"), "codex")
+        with self.assertRaises(ValueError):
+            validate_subscription_cli("bash")
 
 
 if __name__ == "__main__":

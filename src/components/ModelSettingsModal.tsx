@@ -1,6 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { ModelConfig, ProviderId, SubscriptionModelOption } from '../types';
-import { PROVIDER_DEFAULTS } from '../lib/storage';
+import {
+  ConnectionMode,
+  ModelConfig,
+  ProviderId,
+  SubscriptionModelOption,
+  SubscriptionStatus,
+} from '../types';
+import {
+  API_KEY_PROVIDERS,
+  getSubscriptionCli,
+  isSubscriptionProvider,
+  PROVIDER_DEFAULTS,
+  SUBSCRIPTION_PROVIDERS,
+} from '../lib/storage';
 import { fetchSubscriptionStatus, testModelConnection } from '../lib/aiClient';
 
 interface ModelSettingsModalProps {
@@ -10,8 +22,6 @@ interface ModelSettingsModalProps {
   onClear: () => void;
   onClose: () => void;
 }
-
-const PROVIDER_ORDER: ProviderId[] = ['agy', 'gemini', 'claude', 'openai'];
 
 export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
   isOpen,
@@ -25,16 +35,14 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
     status: 'idle',
     message: '',
   });
-  const [subState, setSubState] = useState<{
+  const [subFetch, setSubFetch] = useState<{
     loading: boolean;
-    available: boolean | null;
-    models: SubscriptionModelOption[];
-    message: string;
+    status: SubscriptionStatus | null;
+    error: string;
   }>({
     loading: false,
-    available: null,
-    models: [],
-    message: '',
+    status: null,
+    error: '',
   });
 
   useEffect(() => {
@@ -50,44 +58,57 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, config, onClose]);
 
+  const connectionMode: ConnectionMode = isSubscriptionProvider(draft.provider)
+    ? 'subscription'
+    : 'api-key';
+
   useEffect(() => {
-    if (!isOpen || draft.provider !== 'agy') return;
+    if (!isOpen || connectionMode !== 'subscription') return;
     let cancelled = false;
-    setSubState((prev) => ({ ...prev, loading: true, message: '로컬 구독 브릿지 상태 확인 중...' }));
+    setSubFetch({ loading: true, status: null, error: '' });
     fetchSubscriptionStatus(draft.baseUrl)
       .then((status) => {
         if (cancelled) return;
-        setSubState({
-          loading: false,
-          available: status.available,
-          models: status.models,
-          message: status.available
-            ? status.warning || `로컬 Antigravity 구독 브릿지 준비 완료 (${status.models.length}개 모델 사용 가능)`
-            : status.error || '로컬 서버에서 Antigravity CLI를 찾지 못했습니다.',
-        });
+        setSubFetch({ loading: false, status, error: '' });
       })
       .catch((err) => {
         if (cancelled) return;
-        setSubState({
+        setSubFetch({
           loading: false,
-          available: false,
-          models: [],
-          message: err instanceof Error ? err.message : '로컬 구독 브릿지에 연결할 수 없습니다.',
+          status: null,
+          error: err instanceof Error ? err.message : '로컬 구독 브릿지에 연결할 수 없습니다.',
         });
       });
     return () => {
       cancelled = true;
     };
-  }, [isOpen, draft.provider, draft.baseUrl]);
+  }, [isOpen, connectionMode, draft.baseUrl]);
 
   if (!isOpen) return null;
 
   const meta = PROVIDER_DEFAULTS[draft.provider];
-  const isSubscription = draft.provider === 'agy';
-  const agyModelOptions: SubscriptionModelOption[] =
-    subState.models.length > 0
-      ? subState.models
+  const isSubscription = connectionMode === 'subscription';
+  const activeCli = getSubscriptionCli(draft.provider);
+  const activeCliStatus =
+    activeCli && subFetch.status ? subFetch.status.providers[activeCli] : null;
+  const subModelOptions: SubscriptionModelOption[] =
+    activeCliStatus && activeCliStatus.models.length > 0
+      ? activeCliStatus.models
       : meta.suggestedModels.map((id) => ({ id, label: id }));
+
+  const subStatusMessage = subFetch.loading
+    ? '로컬 구독 브릿지 상태 확인 중...'
+    : subFetch.error
+      ? subFetch.error
+      : activeCliStatus
+        ? activeCliStatus.available
+          ? activeCliStatus.warning ||
+            `${meta.shortLabel} 로컬 CLI 준비 완료 (${subModelOptions.length}개 모델 선택 가능)`
+          : activeCliStatus.error || `로컬 서버에서 ${meta.shortLabel} CLI를 찾지 못했습니다.`
+        : '로컬 서버에 로그인된 구독 AI 세션을 사용합니다.';
+
+  const isActiveSubUnavailable =
+    isSubscription && (Boolean(subFetch.error) || activeCliStatus?.available === false);
 
   const handleProviderChange = (provider: ProviderId) => {
     const nextMeta = PROVIDER_DEFAULTS[provider];
@@ -99,6 +120,17 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
       baseUrl: provider === config.provider ? config.baseUrl : nextMeta.defaultBaseUrl,
     }));
     setTestState({ status: 'idle', message: '' });
+  };
+
+  const handleConnectionModeChange = (mode: ConnectionMode) => {
+    if (mode === connectionMode) return;
+    const defaultTarget: ProviderId = mode === 'subscription' ? 'sub-agy' : 'gemini';
+    const target =
+      (mode === 'subscription' && isSubscriptionProvider(config.provider)) ||
+      (mode === 'api-key' && !isSubscriptionProvider(config.provider))
+        ? config.provider
+        : defaultTarget;
+    handleProviderChange(target);
   };
 
   const handleRunTest = async () => {
@@ -119,6 +151,8 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
     onSave(draft);
     onClose();
   };
+
+  const visibleProviders = isSubscription ? SUBSCRIPTION_PROVIDERS : API_KEY_PROVIDERS;
 
   return (
     <div
@@ -144,9 +178,39 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
 
         <form className="modal-form" onSubmit={handleSaveAndClose}>
           <div className="field-block">
-            <span className="field-label">공급자 선택</span>
-            <div className="radio-segment is-provider-grid" role="radiogroup" aria-label="AI 모델 공급자">
-              {PROVIDER_ORDER.map((provider) => (
+            <span className="field-label">연결 방식</span>
+            <div className="radio-segment is-full" role="radiogroup" aria-label="AI 연결 방식">
+              <label
+                className={isSubscription ? 'radio-seg-item is-checked' : 'radio-seg-item'}
+              >
+                <input
+                  type="radio"
+                  name="connection-mode"
+                  checked={isSubscription}
+                  onChange={() => handleConnectionModeChange('subscription')}
+                />
+                <span>구독 AI (로컬 CLI)</span>
+              </label>
+              <label
+                className={!isSubscription ? 'radio-seg-item is-checked' : 'radio-seg-item'}
+              >
+                <input
+                  type="radio"
+                  name="connection-mode"
+                  checked={!isSubscription}
+                  onChange={() => handleConnectionModeChange('api-key')}
+                />
+                <span>API 키 직접 연결</span>
+              </label>
+            </div>
+          </div>
+
+          <div className="field-block">
+            <span className="field-label">
+              {isSubscription ? '구독 공급자 선택' : 'API 공급자 선택'}
+            </span>
+            <div className="radio-segment is-full" role="radiogroup" aria-label="AI 모델 공급자">
+              {visibleProviders.map((provider) => (
                 <label
                   key={provider}
                   className={draft.provider === provider ? 'radio-seg-item is-checked' : 'radio-seg-item'}
@@ -157,7 +221,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
                     checked={draft.provider === provider}
                     onChange={() => handleProviderChange(provider)}
                   />
-                  <span>{PROVIDER_DEFAULTS[provider].label}</span>
+                  <span>{PROVIDER_DEFAULTS[provider].shortLabel}</span>
                 </label>
               ))}
             </div>
@@ -169,22 +233,22 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
               <div className="field-block">
                 <span className="field-label">로컬 구독 브릿지 상태</span>
                 <p
-                  className={subState.available === false ? 'inline-error' : 'progress-note'}
-                  role={subState.available === false ? 'alert' : 'status'}
+                  className={isActiveSubUnavailable ? 'inline-error' : 'progress-note'}
+                  role={isActiveSubUnavailable ? 'alert' : 'status'}
                 >
-                  {subState.message || '로컬 서버에 로그인된 Antigravity 구독 세션을 사용합니다.'}
+                  {subStatusMessage}
                 </p>
               </div>
 
               <div className="field-block">
-                <label htmlFor="agy-model-select" className="field-label">
+                <label htmlFor="sub-model-select" className="field-label">
                   구독 모델 선택
                 </label>
                 <select
-                  id="agy-model-select"
+                  id="sub-model-select"
                   className="text-input"
                   value={
-                    agyModelOptions.some((opt) => opt.id === draft.model) ? draft.model : ''
+                    subModelOptions.some((opt) => opt.id === draft.model) ? draft.model : ''
                   }
                   onChange={(e) => {
                     if (e.target.value) {
@@ -192,10 +256,10 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
                     }
                   }}
                 >
-                  {!agyModelOptions.some((opt) => opt.id === draft.model) && (
+                  {!subModelOptions.some((opt) => opt.id === draft.model) && (
                     <option value="">직접 입력한 모델 사용</option>
                   )}
-                  {agyModelOptions.map((opt) => (
+                  {subModelOptions.map((opt) => (
                     <option key={opt.id} value={opt.id}>
                       {opt.label === opt.id ? opt.id : `${opt.label} (${opt.id})`}
                     </option>
@@ -208,10 +272,10 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
                   aria-label="모델 슬러그 직접 입력"
                   value={draft.model}
                   onChange={(e) => setDraft((prev) => ({ ...prev, model: e.target.value }))}
-                  placeholder="gemini-4-neon-medium"
+                  placeholder={meta.defaultModel}
                 />
                 <p className="field-help">
-                  API 키 없이 맥북에어(또는 로컬 서버)의 Antigravity 로그인 계정을 통해 호출합니다.
+                  API 키 없이 로컬 서버에 로그인된 구독 AI CLI 세션을 통해 호출합니다.
                 </p>
               </div>
             </>
@@ -309,7 +373,7 @@ export const ModelSettingsModal: React.FC<ModelSettingsModalProps> = ({
                 onClick={() => void handleRunTest()}
                 disabled={
                   testState.status === 'testing' ||
-                  (isSubscription && (subState.loading || subState.available === false))
+                  (isSubscription && (subFetch.loading || isActiveSubUnavailable))
                 }
               >
                 연결 확인

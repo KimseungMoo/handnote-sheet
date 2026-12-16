@@ -2,9 +2,12 @@ import {
   InputNoteItem,
   ModelConfig,
   SheetThemeId,
+  SubscriptionCliId,
+  SubscriptionProviderStatus,
   SubscriptionStatus,
   SummarySheetData,
 } from '../types';
+import { getSubscriptionCli, isSubscriptionProvider } from './storage';
 import { buildThemeConceptSvg, hasDrawableSvgPrimitives, sanitizeSvgMarkup } from './svgSketch';
 import { DEFAULT_SHEET_THEME } from './themes';
 
@@ -357,8 +360,21 @@ function resolveSubscriptionEndpoint(baseUrl: string, path: string): string {
   return trimmed ? `${trimmed}${path}` : path;
 }
 
+function normalizeSubProviderStatus(
+  raw: Partial<SubscriptionProviderStatus> | undefined,
+  fallbackModel: string
+): SubscriptionProviderStatus {
+  return {
+    available: Boolean(raw?.available),
+    defaultModel: typeof raw?.defaultModel === 'string' && raw.defaultModel ? raw.defaultModel : fallbackModel,
+    models: Array.isArray(raw?.models) ? raw.models : [],
+    warning: typeof raw?.warning === 'string' ? raw.warning : undefined,
+    error: typeof raw?.error === 'string' ? raw.error : undefined,
+  };
+}
+
 /**
- * 로컬 서버의 Antigravity 구독 AI 브릿지 가용 여부와 모델 목록을 조회합니다.
+ * 로컬 서버의 구독 AI 브릿지(Antigravity, Claude, Codex) 가용 여부와 모델 목록을 조회합니다.
  */
 export async function fetchSubscriptionStatus(baseUrl = ''): Promise<SubscriptionStatus> {
   const endpoint = resolveSubscriptionEndpoint(baseUrl, '/api/subscription/status');
@@ -367,23 +383,31 @@ export async function fetchSubscriptionStatus(baseUrl = ''): Promise<Subscriptio
   if (!res.ok || !contentType.toLowerCase().includes('application/json')) {
     throw new Error('로컬 서버 환경이 아니거나 구독 AI 브릿지를 사용할 수 없습니다.');
   }
-  const parsed = (await res.json()) as Partial<SubscriptionStatus>;
+  const parsed = (await res.json()) as {
+    available?: boolean;
+    providers?: Partial<Record<SubscriptionCliId, Partial<SubscriptionProviderStatus>>>;
+  };
+  const providers: Record<SubscriptionCliId, SubscriptionProviderStatus> = {
+    agy: normalizeSubProviderStatus(parsed.providers?.agy, 'gemini-4-neon-medium'),
+    claude: normalizeSubProviderStatus(parsed.providers?.claude, 'sonnet'),
+    codex: normalizeSubProviderStatus(parsed.providers?.codex, 'gpt-5.4'),
+  };
   return {
     available: Boolean(parsed.available),
-    provider: 'agy',
-    defaultModel: typeof parsed.defaultModel === 'string' && parsed.defaultModel ? parsed.defaultModel : 'gemini-4-neon-medium',
-    models: Array.isArray(parsed.models) ? parsed.models : [],
-    warning: typeof parsed.warning === 'string' ? parsed.warning : undefined,
-    error: typeof parsed.error === 'string' ? parsed.error : undefined,
+    providers,
   };
 }
 
-async function callAgySubscription(
+async function callSubscriptionCli(
   config: ModelConfig,
   userPrompt: string,
   imageDataUrl?: string,
   mode: 'generate' | 'test' = 'generate'
 ): Promise<string> {
+  const cli = getSubscriptionCli(config.provider);
+  if (!cli) {
+    throw new Error('구독 AI 공급자 설정이 올바르지 않습니다.');
+  }
   const endpoint = resolveSubscriptionEndpoint(config.baseUrl, '/api/subscription/generate');
   const res = await fetch(endpoint, {
     method: 'POST',
@@ -391,6 +415,7 @@ async function callAgySubscription(
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
+      cli,
       model: config.model.trim(),
       systemInstruction: mode === 'generate' ? SYSTEM_INSTRUCTION : '',
       userPrompt,
@@ -420,8 +445,8 @@ async function dispatchModelCall(
   if (!config.model.trim()) {
     throw new Error('사용할 모델 이름을 입력해 주세요.');
   }
-  if (config.provider === 'agy') {
-    return callAgySubscription(config, userPrompt, imageDataUrl, 'generate');
+  if (isSubscriptionProvider(config.provider)) {
+    return callSubscriptionCli(config, userPrompt, imageDataUrl, 'generate');
   }
   if (!config.apiKey.trim()) {
     throw new Error('API 키가 비어 있습니다. 상단 "모델 연결"에서 키를 먼저 입력해 주세요.');
@@ -460,8 +485,8 @@ export async function testModelConnection(config: ModelConfig): Promise<string> 
     throw new Error('사용할 모델 이름을 먼저 선택하거나 입력해 주세요.');
   }
 
-  if (config.provider === 'agy') {
-    await callAgySubscription(
+  if (isSubscriptionProvider(config.provider)) {
+    await callSubscriptionCli(
       config,
       '연결 확인입니다. "확인" 한 단어만 답하세요.',
       undefined,

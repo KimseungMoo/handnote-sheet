@@ -37,13 +37,19 @@ export const App: React.FC = () => {
     setModelConfig(empty);
   };
 
-  const handleAddFiles = async (files: File[]) => {
+  const handleAddFiles = async (files: File[], onProgress?: (message: string) => void) => {
     setErrorMessage('');
-    const parsed = await filesToInputItems(files);
-    if (parsed.length === 0) {
+    let addedCount = 0;
+    await filesToInputItems(files, {
+      onProgress,
+      onItemReady: (item) => {
+        addedCount += 1;
+        setInputItems((prev) => [...prev, item]);
+      },
+    });
+    if (addedCount === 0) {
       throw new Error('지원되는 이미지 또는 PDF 파일을 찾지 못했습니다.');
     }
-    setInputItems((prev) => [...prev, ...parsed]);
   };
 
   const handleAddTextNote = (text: string) => {

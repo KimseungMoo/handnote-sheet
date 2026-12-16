@@ -36,6 +36,8 @@ _CACHED_AGY_MODELS_AT = 0.0
 _MODELS_CACHE_TTL_SEC = 60.0
 
 DEFAULT_AGY_MODEL = "gemini-4-neon-medium"
+DEFAULT_CLAUDE_SUB_MODEL = "sonnet"
+DEFAULT_CODEX_SUB_MODEL = "gpt-5.4"
 FALLBACK_AGY_MODELS: list[dict[str, str]] = [
     {"id": "gemini-4-neon-medium", "label": "Gemini 4 Neon (Medium)"},
     {"id": "gemini-4-neon-high", "label": "Gemini 4 Neon (High)"},
@@ -43,6 +45,17 @@ FALLBACK_AGY_MODELS: list[dict[str, str]] = [
     {"id": "claude-sonnet-5-5-high", "label": "Claude Sonnet 5.5 (High)"},
     {"id": "claude-opus-5-5-high", "label": "Claude Opus 5.5 (High)"},
 ]
+FALLBACK_CLAUDE_SUB_MODELS: list[dict[str, str]] = [
+    {"id": "sonnet", "label": "Claude Sonnet (기본)"},
+    {"id": "opus", "label": "Claude Opus"},
+    {"id": "haiku", "label": "Claude Haiku"},
+]
+FALLBACK_CODEX_SUB_MODELS: list[dict[str, str]] = [
+    {"id": "gpt-5.4", "label": "GPT-5.4 (기본)"},
+    {"id": "gpt-5.4-mini", "label": "GPT-5.4 Mini"},
+    {"id": "o3", "label": "o3"},
+]
+SUPPORTED_SUBSCRIPTION_CLIS = ("agy", "claude", "codex")
 MAX_API_BODY_BYTES = 25 * 1024 * 1024
 MAX_USER_PROMPT_CHARS = 200_000
 MAX_SYSTEM_INSTRUCTION_CHARS = 20_000
@@ -186,21 +199,35 @@ def _build_subprocess_env() -> dict[str, str]:
     return env
 
 
-def find_agy_bin() -> Optional[str]:
-    """Locate the Antigravity CLI binary even under minimal LaunchAgent PATH."""
-    found = shutil.which("agy")
+def find_cli_bin(name: str) -> Optional[str]:
+    """Locate a subscription CLI binary even under minimal LaunchAgent PATH."""
+    if name not in SUPPORTED_SUBSCRIPTION_CLIS:
+        return None
+    found = shutil.which(name)
     if found:
         return found
     home = os.path.expanduser("~")
     candidates = [
-        os.path.join(home, ".local", "bin", "agy"),
-        "/opt/homebrew/bin/agy",
-        "/usr/local/bin/agy",
+        os.path.join(home, ".local", "bin", name),
+        os.path.join(home, ".npm-global", "bin", name),
+        f"/opt/homebrew/bin/{name}",
+        f"/usr/local/bin/{name}",
     ]
     for candidate in candidates:
         if os.path.isfile(candidate) and os.access(candidate, os.X_OK):
             return candidate
     return None
+
+
+def find_agy_bin() -> Optional[str]:
+    return find_cli_bin("agy")
+
+
+def validate_subscription_cli(raw_cli: str) -> str:
+    cli = raw_cli.strip().lower() or "agy"
+    if cli not in SUPPORTED_SUBSCRIPTION_CLIS:
+        raise ValueError(f"지원하지 않는 구독 CLI입니다: {cli}")
+    return cli
 
 
 def validate_model_id(model: str) -> str:
@@ -304,15 +331,17 @@ def is_same_origin_request(origin_header: Optional[str], host_header: str) -> bo
     return match.group(1).lower() == host_header.strip().lower()
 
 
-def run_agy_prompt(
-    agy_bin: str,
+def run_subscription_prompt(
+    cli: str,
+    cli_bin: str,
     model: str,
     system_instruction: str,
     user_prompt: str,
     image_data_url: Optional[str] = None,
     mode: str = "generate",
 ) -> str:
-    """Invoke `agy --print` in an isolated temporary directory and return its stdout text."""
+    """Invoke a local subscription CLI (agy, claude, codex) in an isolated temp dir."""
+    safe_cli = validate_subscription_cli(cli)
     safe_model = validate_model_id(model)
     if len(system_instruction) > MAX_SYSTEM_INSTRUCTION_CHARS:
         raise ValueError("systemInstruction 길이가 허용 범위를 초과했습니다.")
@@ -320,61 +349,169 @@ def run_agy_prompt(
         raise ValueError("userPrompt 길이가 허용 범위를 초과했습니다.")
 
     timeout_sec = 45 if mode == "test" else 180
-    print_timeout = f"{timeout_sec}s"
+    env = _build_subprocess_env()
 
-    with tempfile.TemporaryDirectory(prefix="handnote-agy-") as tmpdir:
-        prompt_parts: list[str] = []
-        if system_instruction.strip():
-            prompt_parts.append(system_instruction.strip())
-
+    with tempfile.TemporaryDirectory(prefix=f"handnote-{safe_cli}-") as tmpdir:
+        img_path: Optional[str] = None
         if image_data_url:
             img_bytes, ext = decode_image_data_url(image_data_url)
             img_path = os.path.join(tmpdir, f"handnote-input{ext}")
             with open(img_path, "wb") as handle:
                 handle.write(img_bytes)
-            prompt_parts.append(
-                f"첨부된 손필기 이미지 파일 경로: {img_path}\n"
-                "반드시 read_file 도구로 위 단일 이미지 파일만 열어 확인한 뒤 지시에 따라 응답하세요. "
-                "위 경로 이외의 다른 로컬 파일이나 디렉토리는 절대 읽거나 탐색하지 마세요."
-            )
+
+        prompt_parts: list[str] = []
+        if system_instruction.strip():
+            prompt_parts.append(system_instruction.strip())
+
+        if img_path:
+            if safe_cli == "codex":
+                prompt_parts.append(
+                    "첨부된 손필기 이미지를 확인한 뒤 지시에 따라 응답하세요. "
+                    "로컬 파일이나 디렉토리는 읽거나 탐색하지 마세요."
+                )
+            else:
+                tool_name = "Read" if safe_cli == "claude" else "read_file"
+                prompt_parts.append(
+                    f"첨부된 손필기 이미지 파일 경로: {img_path}\n"
+                    f"반드시 {tool_name} 도구로 위 단일 이미지 파일만 열어 확인한 뒤 지시에 따라 응답하세요. "
+                    "위 경로 이외의 다른 로컬 파일이나 디렉토리는 절대 읽거나 탐색하지 마세요."
+                )
         else:
             prompt_parts.append("어떤 로컬 파일이나 디렉토리도 읽거나 탐색하지 말고 아래 텍스트만으로 응답하세요.")
 
         prompt_parts.append(user_prompt.strip())
         full_prompt = "\n\n".join(part for part in prompt_parts if part)
 
-        cmd = [
-            agy_bin,
-            "--disable-slash-commands",
-            "--sandbox",
-            "--model",
-            safe_model,
-            "--print-timeout",
-            print_timeout,
-            "--print",
-            full_prompt,
-        ]
+        output_file: Optional[str] = None
+        stdin_text: Optional[str] = None
+        if safe_cli == "agy":
+            cmd = [
+                cli_bin,
+                "--disable-slash-commands",
+                "--sandbox",
+                "--model",
+                safe_model,
+                "--print-timeout",
+                f"{timeout_sec}s",
+                "--print",
+                full_prompt,
+            ]
+        elif safe_cli == "claude":
+            cmd = [
+                cli_bin,
+                "--print",
+                "--no-session-persistence",
+                "--output-format",
+                "text",
+                "--permission-mode",
+                "plan",
+                "--tools",
+                "Read" if img_path else "",
+                "--model",
+                safe_model,
+            ]
+            if img_path:
+                cmd.extend(["--allowed-tools", f"Read({img_path})"])
+            cmd.append(full_prompt)
+        else:
+            output_file = os.path.join(tmpdir, "codex-output.txt")
+            cmd = [
+                cli_bin,
+                "exec",
+                "--skip-git-repo-check",
+                "--ephemeral",
+                "--sandbox",
+                "read-only",
+                "--model",
+                safe_model,
+                "-o",
+                output_file,
+            ]
+            if img_path:
+                cmd.extend(["-i", img_path])
+            cmd.append("-")
+            stdin_text = full_prompt
+
         try:
             proc = subprocess.run(
                 cmd,
                 cwd=tmpdir,
+                input=stdin_text,
                 capture_output=True,
                 text=True,
                 timeout=timeout_sec + 15,
                 check=False,
-                env=_build_subprocess_env(),
+                env=env,
             )
         except subprocess.TimeoutExpired as exc:
             raise TimeoutError(f"구독 AI 응답 시간이 {timeout_sec}초를 초과했습니다.") from exc
 
         if proc.returncode != 0:
             detail = (proc.stderr or proc.stdout or f"exit {proc.returncode}").strip()
-            raise RuntimeError(f"Antigravity CLI 호출 실패: {detail[:400]}")
+            raise RuntimeError(f"{safe_cli} CLI 호출 실패: {detail[:400]}")
 
-        text = (proc.stdout or "").strip()
+        text = ""
+        if output_file and os.path.isfile(output_file):
+            with open(output_file, "r", encoding="utf-8") as handle:
+                text = handle.read().strip()
+        if not text:
+            text = (proc.stdout or "").strip()
         if not text:
             raise RuntimeError("구독 AI 응답이 비어 있습니다.")
         return text
+
+
+def build_subscription_status_payload() -> dict[str, Any]:
+    agy_bin = find_cli_bin("agy")
+    claude_bin = find_cli_bin("claude")
+    codex_bin = find_cli_bin("codex")
+
+    if agy_bin:
+        agy_models, agy_warning = get_agy_models(agy_bin)
+        agy_info: dict[str, Any] = {
+            "available": True,
+            "defaultModel": DEFAULT_AGY_MODEL,
+            "models": agy_models,
+        }
+        if agy_warning:
+            agy_info["warning"] = agy_warning
+    else:
+        agy_info = {
+            "available": False,
+            "defaultModel": DEFAULT_AGY_MODEL,
+            "models": list(FALLBACK_AGY_MODELS),
+            "error": "이 로컬 서버에서 Antigravity CLI(agy)를 찾지 못했습니다.",
+        }
+
+    claude_info: dict[str, Any] = {
+        "available": bool(claude_bin),
+        "defaultModel": DEFAULT_CLAUDE_SUB_MODEL,
+        "models": list(FALLBACK_CLAUDE_SUB_MODELS),
+    }
+    if not claude_bin:
+        claude_info["error"] = "이 로컬 서버에서 Claude Code CLI(claude)를 찾지 못했습니다."
+
+    codex_info: dict[str, Any] = {
+        "available": bool(codex_bin),
+        "defaultModel": DEFAULT_CODEX_SUB_MODEL,
+        "models": list(FALLBACK_CODEX_SUB_MODELS),
+    }
+    if not codex_bin:
+        codex_info["error"] = "이 로컬 서버에서 Codex CLI(codex)를 찾지 못했습니다."
+
+    any_available = bool(agy_bin or claude_bin or codex_bin)
+    return {
+        "available": any_available,
+        "providers": {
+            "agy": agy_info,
+            "claude": claude_info,
+            "codex": codex_info,
+        },
+        # Backward-compatible top-level fields
+        "provider": "agy",
+        "defaultModel": DEFAULT_AGY_MODEL,
+        "models": agy_info["models"],
+    }
 
 
 class QuietStaticHandler(SimpleHTTPRequestHandler):
@@ -441,30 +578,7 @@ class QuietStaticHandler(SimpleHTTPRequestHandler):
             if origin_err:
                 self._send_json(403, {"available": False, "error": origin_err})
                 return
-            agy_bin = find_agy_bin()
-            if not agy_bin:
-                self._send_json(
-                    200,
-                    {
-                        "available": False,
-                        "provider": "agy",
-                        "defaultModel": DEFAULT_AGY_MODEL,
-                        "models": list(FALLBACK_AGY_MODELS),
-                        "error": "이 서버에서 Antigravity CLI(agy)를 찾지 못했습니다.",
-                    },
-                )
-                return
-
-            models, warning = get_agy_models(agy_bin)
-            payload: dict[str, Any] = {
-                "available": True,
-                "provider": "agy",
-                "defaultModel": DEFAULT_AGY_MODEL,
-                "models": models,
-            }
-            if warning:
-                payload["warning"] = warning
-            self._send_json(200, payload)
+            self._send_json(200, build_subscription_status_payload())
             return
 
         super().do_GET()
@@ -480,14 +594,6 @@ class QuietStaticHandler(SimpleHTTPRequestHandler):
             self._send_json(403, {"ok": False, "error": origin_err})
             return
 
-        agy_bin = find_agy_bin()
-        if not agy_bin:
-            self._send_json(
-                503,
-                {"ok": False, "error": "로컬 서버에 Antigravity CLI(agy)가 설치되어 있지 않습니다."},
-            )
-            return
-
         if not _AGY_CONCURRENCY_SEM.acquire(blocking=False):
             self._send_json(
                 429,
@@ -497,7 +603,23 @@ class QuietStaticHandler(SimpleHTTPRequestHandler):
 
         try:
             body = self._read_json_body()
-            safe_model = validate_model_id(str(body.get("model") or DEFAULT_AGY_MODEL))
+            safe_cli = validate_subscription_cli(str(body.get("cli") or "agy"))
+            cli_bin = find_cli_bin(safe_cli)
+            if not cli_bin:
+                self._send_json(
+                    503,
+                    {"ok": False, "error": f"로컬 서버에 {safe_cli} CLI가 설치되어 있지 않습니다."},
+                )
+                return
+
+            default_model = (
+                DEFAULT_AGY_MODEL
+                if safe_cli == "agy"
+                else DEFAULT_CLAUDE_SUB_MODEL
+                if safe_cli == "claude"
+                else DEFAULT_CODEX_SUB_MODEL
+            )
+            safe_model = validate_model_id(str(body.get("model") or default_model))
             system_instruction = str(body.get("systemInstruction") or "")
             user_prompt = str(body.get("userPrompt") or "")
             mode = "test" if body.get("mode") == "test" else "generate"
@@ -507,15 +629,16 @@ class QuietStaticHandler(SimpleHTTPRequestHandler):
             if not user_prompt.strip():
                 raise ValueError("userPrompt가 비어 있습니다.")
 
-            text = run_agy_prompt(
-                agy_bin=agy_bin,
+            text = run_subscription_prompt(
+                cli=safe_cli,
+                cli_bin=cli_bin,
                 model=safe_model,
                 system_instruction=system_instruction,
                 user_prompt=user_prompt,
                 image_data_url=image_data_url,
                 mode=mode,
             )
-            self._send_json(200, {"ok": True, "text": text, "model": safe_model})
+            self._send_json(200, {"ok": True, "text": text, "cli": safe_cli, "model": safe_model})
         except ValueError as exc:
             self._send_json(400, {"ok": False, "error": str(exc)})
         except TimeoutError as exc:

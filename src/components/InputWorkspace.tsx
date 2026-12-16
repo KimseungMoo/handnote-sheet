@@ -14,7 +14,7 @@ interface InputWorkspaceProps {
   hasApiKey: boolean;
   onTopicChange: (value: string) => void;
   onDefaultThemeChange: (theme: SheetThemeId) => void;
-  onAddFiles: (files: File[]) => Promise<void>;
+  onAddFiles: (files: File[], onProgress?: (message: string) => void) => Promise<void>;
   onAddTextNote: (text: string) => void;
   onRemoveItem: (id: string) => void;
   onMoveItem: (id: string, direction: -1 | 1) => void;
@@ -46,6 +46,7 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
+  const [importProgress, setImportProgress] = useState('');
   const [isPreviewModalOpen, setIsPreviewModalOpen] = useState(false);
   const [textDraft, setTextDraft] = useState('');
   const [localError, setLocalError] = useState('');
@@ -69,12 +70,14 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
     if (arr.length === 0) return;
     setLocalError('');
     setIsImporting(true);
+    setImportProgress('선택한 파일을 불러오는 중...');
     try {
-      await onAddFiles(arr);
+      await onAddFiles(arr, (msg) => setImportProgress(msg));
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : '파일을 처리하지 못했습니다.');
     } finally {
       setIsImporting(false);
+      setImportProgress('');
       if (inputEl) {
         inputEl.value = '';
       }
@@ -262,7 +265,7 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
 
             {isImporting && (
               <p className="progress-note" role="status">
-                선택한 파일을 불러와 정리하는 중...
+                {importProgress || '선택한 파일을 불러와 정리하는 중...'}
               </p>
             )}
             {localError && (
@@ -391,18 +394,20 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
             )}
 
             <div className="queue-footer">
-              <button
-                type="button"
-                className="primary-cta"
-                disabled={items.length === 0 || isGenerating}
-                onClick={onGenerateSheets}
-              >
-                {isGenerating
-                  ? '요약 시트 생성 중...'
-                  : items.length > 0
-                    ? `요약 시트 ${items.length}장 뽑기`
-                    : '요약 시트 뽑기'}
-              </button>
+                <button
+                  type="button"
+                  className="primary-cta"
+                  disabled={items.length === 0 || isGenerating || isImporting}
+                  onClick={onGenerateSheets}
+                >
+                  {isGenerating
+                    ? '요약 시트 생성 중...'
+                    : isImporting
+                      ? '파일 불러오는 중...'
+                      : items.length > 0
+                        ? `요약 시트 ${items.length}장 뽑기`
+                        : '요약 시트 뽑기'}
+                </button>
 
               {!hasApiKey && (
                 <p className="helper-note">

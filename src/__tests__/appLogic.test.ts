@@ -148,13 +148,30 @@ describe('handnote-sheet core logic', () => {
     expect(loadModelConfig().apiKey).toBe('');
     expect(isModelConfigReady(cleared)).toBe(false);
 
-    const agyCfg = createDefaultModelConfig('agy');
+    const agyCfg = createDefaultModelConfig('sub-agy');
     expect(isModelConfigReady(agyCfg)).toBe(true);
     saveModelConfig(agyCfg);
     const loadedAgy = loadModelConfig();
-    expect(loadedAgy.provider).toBe('agy');
+    expect(loadedAgy.provider).toBe('sub-agy');
     expect(loadedAgy.model).toBe('gemini-4-neon-medium');
     expect(loadedAgy.apiKey).toBe('');
+
+    const claudeSubCfg = createDefaultModelConfig('sub-claude');
+    expect(isModelConfigReady(claudeSubCfg)).toBe(true);
+    saveModelConfig(claudeSubCfg);
+    expect(loadModelConfig().provider).toBe('sub-claude');
+
+    const codexSubCfg = createDefaultModelConfig('sub-codex');
+    expect(isModelConfigReady(codexSubCfg)).toBe(true);
+    saveModelConfig(codexSubCfg);
+    expect(loadModelConfig().provider).toBe('sub-codex');
+
+    // Legacy provider id 'agy' migrates cleanly to 'sub-agy'
+    window.localStorage.setItem(
+      'handnote_sheet_model_config_v1',
+      JSON.stringify({ provider: 'agy', apiKey: '', model: 'gemini-4-neon-medium', baseUrl: '', persistMode: 'local' })
+    );
+    expect(loadModelConfig().provider).toBe('sub-agy');
     clearModelConfig();
   });
 

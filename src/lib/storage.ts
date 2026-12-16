@@ -1,11 +1,17 @@
-import { ModelConfig, ProviderId } from '../types';
+import { ConnectionMode, ModelConfig, ProviderId, SubscriptionCliId } from '../types';
 
 const STORAGE_KEY = 'handnote_sheet_model_config_v1';
+
+export const SUBSCRIPTION_PROVIDERS: ProviderId[] = ['sub-agy', 'sub-claude', 'sub-codex'];
+export const API_KEY_PROVIDERS: ProviderId[] = ['gemini', 'claude', 'openai'];
 
 export const PROVIDER_DEFAULTS: Record<
   ProviderId,
   {
     label: string;
+    shortLabel: string;
+    connectionMode: ConnectionMode;
+    subscriptionCli?: SubscriptionCliId;
     defaultModel: string;
     suggestedModels: string[];
     defaultBaseUrl: string;
@@ -14,8 +20,11 @@ export const PROVIDER_DEFAULTS: Record<
     requiresApiKey: boolean;
   }
 > = {
-  agy: {
-    label: '구독 AI (Antigravity)',
+  'sub-agy': {
+    label: '구독 · Antigravity',
+    shortLabel: 'Antigravity',
+    connectionMode: 'subscription',
+    subscriptionCli: 'agy',
     defaultModel: 'gemini-4-neon-medium',
     suggestedModels: [
       'gemini-4-neon-medium',
@@ -26,11 +35,37 @@ export const PROVIDER_DEFAULTS: Record<
     ],
     defaultBaseUrl: '',
     keyPlaceholder: '',
-    note: 'API 키 없이 로컬 서버에 로그인된 Antigravity 구독 모델(Gemini · Claude)을 직접 호출합니다.',
+    note: '로컬 서버에 로그인된 Antigravity CLI(agy)를 통해 Gemini · Claude 구독 모델을 호출합니다.',
+    requiresApiKey: false,
+  },
+  'sub-claude': {
+    label: '구독 · Claude',
+    shortLabel: 'Claude',
+    connectionMode: 'subscription',
+    subscriptionCli: 'claude',
+    defaultModel: 'sonnet',
+    suggestedModels: ['sonnet', 'opus', 'haiku'],
+    defaultBaseUrl: '',
+    keyPlaceholder: '',
+    note: '로컬 서버에 로그인된 Claude Code CLI(claude)를 통해 Claude 구독 모델을 호출합니다.',
+    requiresApiKey: false,
+  },
+  'sub-codex': {
+    label: '구독 · Codex',
+    shortLabel: 'Codex',
+    connectionMode: 'subscription',
+    subscriptionCli: 'codex',
+    defaultModel: 'gpt-5.4',
+    suggestedModels: ['gpt-5.4', 'gpt-5.4-mini', 'o3'],
+    defaultBaseUrl: '',
+    keyPlaceholder: '',
+    note: '로컬 서버에 로그인된 Codex CLI(codex)를 통해 ChatGPT 구독 모델(이미지 첨부 지원)을 호출합니다.',
     requiresApiKey: false,
   },
   gemini: {
     label: 'Google Gemini',
+    shortLabel: 'Google Gemini',
+    connectionMode: 'api-key',
     defaultModel: 'gemini-2.5-flash',
     suggestedModels: ['gemini-2.5-flash', 'gemini-2.5-pro'],
     defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta',
@@ -40,6 +75,8 @@ export const PROVIDER_DEFAULTS: Record<
   },
   claude: {
     label: 'Anthropic Claude',
+    shortLabel: 'Anthropic Claude',
+    connectionMode: 'api-key',
     defaultModel: 'claude-sonnet-4-20250514',
     suggestedModels: ['claude-sonnet-4-20250514', 'claude-opus-4-20250514'],
     defaultBaseUrl: 'https://api.anthropic.com/v1',
@@ -49,6 +86,8 @@ export const PROVIDER_DEFAULTS: Record<
   },
   openai: {
     label: 'OpenAI 호환',
+    shortLabel: 'OpenAI 호환',
+    connectionMode: 'api-key',
     defaultModel: 'gpt-4.1-mini',
     suggestedModels: ['gpt-4.1-mini', 'gpt-4.1', 'gpt-4o'],
     defaultBaseUrl: 'https://api.openai.com/v1',
@@ -57,6 +96,14 @@ export const PROVIDER_DEFAULTS: Record<
     requiresApiKey: true,
   },
 };
+
+export function isSubscriptionProvider(provider: ProviderId): boolean {
+  return PROVIDER_DEFAULTS[provider].connectionMode === 'subscription';
+}
+
+export function getSubscriptionCli(provider: ProviderId): SubscriptionCliId | null {
+  return PROVIDER_DEFAULTS[provider].subscriptionCli ?? null;
+}
 
 export function isModelConfigReady(config: ModelConfig): boolean {
   if (!config.model.trim()) return false;
@@ -115,13 +162,16 @@ export function loadModelConfig(): ModelConfig {
   }
 
   try {
-    const parsed = JSON.parse(raw) as Partial<ModelConfig>;
+    const parsed = JSON.parse(raw) as Omit<Partial<ModelConfig>, 'provider'> & { provider?: string };
+    const rawProvider = parsed.provider === 'agy' ? 'sub-agy' : parsed.provider;
     const provider: ProviderId =
-      parsed.provider === 'agy' ||
-      parsed.provider === 'claude' ||
-      parsed.provider === 'openai' ||
-      parsed.provider === 'gemini'
-        ? parsed.provider
+      rawProvider === 'sub-agy' ||
+      rawProvider === 'sub-claude' ||
+      rawProvider === 'sub-codex' ||
+      rawProvider === 'claude' ||
+      rawProvider === 'openai' ||
+      rawProvider === 'gemini'
+        ? rawProvider
         : 'gemini';
     const fallback = createDefaultModelConfig(provider);
     return {
