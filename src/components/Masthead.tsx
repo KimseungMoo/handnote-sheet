@@ -1,8 +1,11 @@
 import React from 'react';
 import { ModelConfig } from '../types';
 import { isModelConfigReady, PROVIDER_DEFAULTS } from '../lib/storage';
+import { Locale } from '../lib/i18n';
 
 interface MastheadProps {
+  locale: Locale;
+  onChangeLocale: (locale: Locale) => void;
   activeView: 'input' | 'review';
   reviewCount: number;
   modelConfig: ModelConfig;
@@ -11,12 +14,15 @@ interface MastheadProps {
 }
 
 export const Masthead: React.FC<MastheadProps> = ({
+  locale,
+  onChangeLocale,
   activeView,
   reviewCount,
   modelConfig,
   onSelectView,
   onOpenSettings,
 }) => {
+  const isEn = locale === 'en';
   const isConnected = isModelConfigReady(modelConfig);
   const providerMeta = PROVIDER_DEFAULTS[modelConfig.provider];
   const compactProviderLabel: Record<ModelConfig['provider'], string> = {
@@ -28,11 +34,15 @@ export const Masthead: React.FC<MastheadProps> = ({
     openai: 'OpenAI',
   };
   const buttonLabel = isConnected
-    ? `연결됨 · ${compactProviderLabel[modelConfig.provider]}`
-    : '모델 연결 설정';
+    ? `${isEn ? 'Connected' : '연결됨'} · ${compactProviderLabel[modelConfig.provider]}`
+    : isEn
+      ? 'Model Settings'
+      : '모델 연결 설정';
   const buttonTitle = isConnected
     ? `${providerMeta.label} (${modelConfig.model})`
-    : 'AI 모델 연결 설정';
+    : isEn
+      ? 'AI Model Settings'
+      : 'AI 모델 연결 설정';
 
   return (
     <header className="masthead">
@@ -43,13 +53,15 @@ export const Masthead: React.FC<MastheadProps> = ({
             className="brand-wordmark"
             onClick={() => onSelectView('input')}
           >
-            필기결
+            {isEn ? 'Handnote Sheet' : '필기결'}
           </button>
-          <span className="brand-sub">손필기 시각 요약 작업대</span>
+          <span className="brand-sub">
+            {isEn ? 'Visual Summary Workbench' : '손필기 시각 요약 작업대'}
+          </span>
         </div>
 
-        <nav className="masthead-nav" aria-label="작업 단계 이동">
-          <div className="seg-control" role="tablist" aria-label="화면 전환">
+        <nav className="masthead-nav" aria-label={isEn ? 'Navigation' : '작업 단계 이동'}>
+          <div className="seg-control" role="tablist" aria-label={isEn ? 'Workspace views' : '화면 전환'}>
             <button
               type="button"
               role="tab"
@@ -57,7 +69,7 @@ export const Masthead: React.FC<MastheadProps> = ({
               className={activeView === 'input' ? 'seg-item is-active' : 'seg-item'}
               onClick={() => onSelectView('input')}
             >
-              원본 넣기
+              {isEn ? 'Input' : '원본 넣기'}
             </button>
             <button
               type="button"
@@ -67,9 +79,19 @@ export const Masthead: React.FC<MastheadProps> = ({
               className={activeView === 'review' ? 'seg-item is-active' : 'seg-item'}
               onClick={() => onSelectView('review')}
             >
-              시트 리뷰{reviewCount > 0 ? ` (${reviewCount})` : ''}
+              {isEn ? 'Review' : '시트 리뷰'}
+              {reviewCount > 0 ? ` (${reviewCount})` : ''}
             </button>
           </div>
+
+          <button
+            type="button"
+            className="lang-toggle-btn"
+            aria-label={isEn ? 'Switch to Korean' : '영어로 전환'}
+            onClick={() => onChangeLocale(isEn ? 'ko' : 'en')}
+          >
+            {isEn ? 'KO' : 'EN'}
+          </button>
 
           <button
             type="button"

@@ -139,6 +139,25 @@ button:disabled {
   color: var(--bg-paper);
 }
 
+.lang-toggle-btn {
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-paper);
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.lang-toggle-btn:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+  background-color: #ffffff;
+}
+
 .settings-trigger {
   border: 1px solid var(--line-strong);
   background-color: var(--bg-paper);
@@ -2060,7 +2079,26 @@ button:disabled {
     gap: 8px;
   }
 
-  .settings-trigger {
+  .lang-toggle-btn {
+  padding: 6px 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-paper);
+  color: var(--ink-soft);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.lang-toggle-btn:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+  background-color: #ffffff;
+}
+
+.settings-trigger {
     max-width: 175px;
     padding: 6px 10px;
   }

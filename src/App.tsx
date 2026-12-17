@@ -1,17 +1,24 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { InputNoteItem, ModelConfig, ReviewSheetItem, SheetThemeId } from './types';
 import { DEFAULT_SHEET_THEME } from './lib/themes';
 import { createTextInputItem, filesToInputItems } from './lib/preprocess';
 import { generateSummarySheet } from './lib/aiClient';
 import { createSampleReviewDeck } from './lib/sampleDeck';
 import { clearModelConfig, isModelConfigReady, loadModelConfig, saveModelConfig } from './lib/storage';
+import { detectInitialLocale, Locale, saveLocale } from './lib/i18n';
 import { Masthead } from './components/Masthead';
 import { InputWorkspace } from './components/InputWorkspace';
 import { ReviewWorkspace } from './components/ReviewWorkspace';
 import { ModelSettingsModal } from './components/ModelSettingsModal';
 
 export const App: React.FC = () => {
+  const [locale, setLocale] = useState<Locale>(() => detectInitialLocale());
   const [activeView, setActiveView] = useState<'input' | 'review'>('input');
+
+  useEffect(() => {
+    document.documentElement.lang = locale;
+    saveLocale(locale);
+  }, [locale]);
   const [modelConfig, setModelConfig] = useState<ModelConfig>(() => loadModelConfig());
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
 
@@ -152,7 +159,7 @@ export const App: React.FC = () => {
   };
 
   const handleLoadSampleDeck = () => {
-    const samples = createSampleReviewDeck(defaultTheme);
+    const samples = createSampleReviewDeck(defaultTheme, locale);
     setReviewSheets(samples);
     setActiveSheetId(samples[0]?.id || '');
     setErrorMessage('');
@@ -267,6 +274,8 @@ export const App: React.FC = () => {
   return (
     <div className="app-shell">
       <Masthead
+        locale={locale}
+        onChangeLocale={setLocale}
         activeView={activeView}
         reviewCount={reviewSheets.length}
         modelConfig={modelConfig}
@@ -276,6 +285,7 @@ export const App: React.FC = () => {
 
       {activeView === 'input' ? (
         <InputWorkspace
+          locale={locale}
           items={inputItems}
           topicInput={topicInput}
           defaultTheme={defaultTheme}
@@ -296,6 +306,7 @@ export const App: React.FC = () => {
         />
       ) : (
         <ReviewWorkspace
+          locale={locale}
           sheets={reviewSheets}
           activeSheetId={activeSheetId}
           onSelectSheet={setActiveSheetId}
@@ -312,6 +323,7 @@ export const App: React.FC = () => {
 
       {isSettingsOpen && (
         <ModelSettingsModal
+          locale={locale}
           isOpen={isSettingsOpen}
           config={modelConfig}
           onSave={handleSaveConfig}

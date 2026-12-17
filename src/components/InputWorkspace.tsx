@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { InputNoteItem, SheetThemeId } from '../types';
-import { SHEET_THEMES, getSheetThemeMeta } from '../lib/themes';
 import { createSampleReviewDeck } from '../lib/sampleDeck';
+import { getLocalizedThemeMeta, getLocalizedThemes, Locale } from '../lib/i18n';
 import { NoteSheetView } from './NoteSheetView';
 
 interface InputWorkspaceProps {
+  locale: Locale;
   items: InputNoteItem[];
   topicInput: string;
   defaultTheme: SheetThemeId;
@@ -25,6 +26,7 @@ interface InputWorkspaceProps {
 }
 
 export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
+  locale,
   items,
   topicInput,
   defaultTheme,
@@ -50,8 +52,10 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
   const [isPreviewModalOpen, setIsPreviewModalOpen] = useState(false);
   const [textDraft, setTextDraft] = useState('');
   const [localError, setLocalError] = useState('');
-  const selectedThemeMeta = getSheetThemeMeta(defaultTheme);
-  const previewSampleData = useMemo(() => createSampleReviewDeck()[0].data, []);
+  const isEn = locale === 'en';
+  const themes = useMemo(() => getLocalizedThemes(locale), [locale]);
+  const selectedThemeMeta = getLocalizedThemeMeta(defaultTheme, locale);
+  const previewSampleData = useMemo(() => createSampleReviewDeck('v1', locale)[0].data, [locale]);
 
   useEffect(() => {
     if (!isPreviewModalOpen) return;
@@ -116,9 +120,15 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
     <main className="workspace-page" onPaste={handlePaste}>
       <section className="input-layout">
         <div className="input-lead-block">
-          <h1 className="page-headline">거친 손필기와 메모를 한 번에 정리합니다</h1>
+          <h1 className="page-headline">
+            {isEn
+              ? 'Turn rough handwriting and notes into visual summary sheets'
+              : '거친 손필기와 메모를 한 번에 정리합니다'}
+          </h1>
           <p className="page-subcopy">
-            노트 앱에서 내보낸 여러 장의 이미지나 다중 페이지 PDF, 텍스트 메모를 섞어 넣으면 각각 한 장의 시각 요약 노트로 엮어 냅니다.
+            {isEn
+              ? 'Drop handwritten images, multi-page PDFs, or quick text memos to generate structured study sheets with auto-drawn diagrams.'
+              : '노트 앱에서 내보낸 여러 장의 이미지나 다중 페이지 PDF, 텍스트 메모를 섞어 넣으면 각각 한 장의 시각 요약 노트로 엮어 냅니다.'}
           </p>
         </div>
 
@@ -126,17 +136,21 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
           <div className="input-column-primary">
             <div className="field-block">
               <div className="theme-field-header">
-                <span className="field-label">기본 시트 양식 (리뷰 단계에서 언제든 5종 전환 가능)</span>
+                <span className="field-label">
+                  {isEn
+                    ? 'Default Sheet Layout (switchable anytime in Review)'
+                    : '기본 시트 양식 (리뷰 단계에서 언제든 5종 전환 가능)'}
+                </span>
                 <button
                   type="button"
                   className="text-link-btn"
                   onClick={() => setIsPreviewModalOpen(true)}
                 >
-                  시안 크게 보기
+                  {isEn ? 'Expand preview' : '시안 크게 보기'}
                 </button>
               </div>
-              <div className="theme-strip" role="radiogroup" aria-label="기본 시트 시안 선택">
-                {SHEET_THEMES.map((theme) => {
+              <div className="theme-strip" role="radiogroup" aria-label={isEn ? 'Default sheet layout' : '기본 시트 시안 선택'}>
+                {themes.map((theme) => {
                   const isActive = defaultTheme === theme.id;
                   return (
                     <button
@@ -160,7 +174,11 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
                 className="theme-live-preview"
                 style={{ backgroundColor: selectedThemeMeta.exportBg }}
                 onClick={() => setIsPreviewModalOpen(true)}
-                aria-label={`${selectedThemeMeta.name} 시안 미리보기 크게 열기`}
+                aria-label={
+                  isEn
+                    ? `Open full preview for ${selectedThemeMeta.name}`
+                    : `${selectedThemeMeta.name} 시안 미리보기 크게 열기`
+                }
               >
                 <div className="theme-live-preview-stage" aria-hidden="true">
                   <NoteSheetView
@@ -172,20 +190,28 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
                   />
                 </div>
                 <span className="theme-live-preview-badge">
-                  {selectedThemeMeta.badge} 미리보기 · 눌러서 크게 보기
+                  {isEn
+                    ? `${selectedThemeMeta.badge} preview · Click to expand`
+                    : `${selectedThemeMeta.badge} 미리보기 · 눌러서 크게 보기`}
                 </span>
               </button>
             </div>
 
             <div className="field-block">
               <label htmlFor="topic-input" className="field-label">
-                주제 힌트 (선택 사항, 비워 두면 AI가 내용으로 판단합니다)
+                {isEn
+                  ? 'Topic Hint (optional — leave blank to auto-detect)'
+                  : '주제 힌트 (선택 사항, 비워 두면 AI가 내용으로 판단합니다)'}
               </label>
               <input
                 id="topic-input"
                 type="text"
                 className="text-input"
-                placeholder="예: 운영체제 프로세스 스케줄링, 회계 원가 계산..."
+                placeholder={
+                  isEn
+                    ? 'e.g. OS Process Scheduling, Distributed Caching...'
+                    : '예: 운영체제 프로세스 스케줄링, 회계 원가 계산...'
+                }
                 value={topicInput}
                 onChange={(e) => onTopicChange(e.target.value)}
                 disabled={isGenerating}
@@ -256,16 +282,20 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
                 />
               </svg>
               <p className="dropzone-title">
-                손필기 이미지나 PDF 여러 장을 끌어다 놓거나 눌러서 선택하세요
+                {isEn
+                  ? 'Drop handwritten images or multi-page PDFs here, or tap to browse'
+                  : '손필기 이미지나 PDF 여러 장을 끌어다 놓거나 눌러서 선택하세요'}
               </p>
               <p className="dropzone-hint">
-                아이패드 노트+ Split View 드래그, 사진 앱 선택, 클립보드 붙여넣기(⌘V) 모두 지원
+                {isEn
+                  ? 'Supports iPad Split View drag, Photos picker, and clipboard paste (⌘V)'
+                  : '아이패드 노트+ Split View 드래그, 사진 앱 선택, 클립보드 붙여넣기(⌘V) 모두 지원'}
               </p>
             </div>
 
             {isImporting && (
               <p className="progress-note" role="status">
-                {importProgress || '선택한 파일을 불러와 정리하는 중...'}
+                {importProgress || (isEn ? 'Loading selected files...' : '선택한 파일을 불러와 정리하는 중...')}
               </p>
             )}
             {localError && (
@@ -277,14 +307,20 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
             <div className="text-note-composer">
               <div className="composer-header">
                 <label htmlFor="text-note-draft" className="field-label">
-                  텍스트만 따로 추가하기 (그림이 없어도 시각화 도식을 함께 만듭니다)
+                  {isEn
+                    ? 'Add text-only memo (auto-generates a visual diagram too)'
+                    : '텍스트만 따로 추가하기 (그림이 없어도 시각화 도식을 함께 만듭니다)'}
                 </label>
               </div>
               <textarea
                 id="text-note-draft"
                 className="text-area"
                 rows={4}
-                placeholder="영상 자막 발췌, 급히 적은 줄글 메모, 키워드 목록 등을 붙여 넣으세요."
+                placeholder={
+                  isEn
+                    ? 'Paste lecture transcripts, rough bullet points, or quick study memos.'
+                    : '영상 자막 발췌, 급히 적은 줄글 메모, 키워드 목록 등을 붙여 넣으세요.'
+                }
                 value={textDraft}
                 onChange={(e) => setTextDraft(e.target.value)}
                 disabled={isGenerating}
@@ -296,15 +332,17 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
                   onClick={handleAddText}
                   disabled={isGenerating}
                 >
-                  목록에 텍스트 메모 추가
+                  {isEn ? 'Add Text Memo to Queue' : '목록에 텍스트 메모 추가'}
                 </button>
               </div>
             </div>
           </div>
 
-          <aside className="queue-panel" aria-label="입력된 필기 목록">
+          <aside className="queue-panel" aria-label={isEn ? 'Queued notes' : '입력된 필기 목록'}>
             <div className="queue-header">
-              <h2 className="queue-title">준비된 필기 ({items.length}건)</h2>
+              <h2 className="queue-title">
+                {isEn ? `Ready Notes (${items.length})` : `준비된 필기 (${items.length}건)`}
+              </h2>
               {items.length > 0 && (
                 <button
                   type="button"
@@ -312,7 +350,7 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
                   onClick={onClearItems}
                   disabled={isGenerating}
                 >
-                  모두 비우기
+                  {isEn ? 'Clear all' : '모두 비우기'}
                 </button>
               )}
             </div>
@@ -320,10 +358,14 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
             {items.length === 0 ? (
               <div className="queue-empty">
                 <p className="queue-empty-copy">
-                  아직 넣은 필기가 없습니다. 왼쪽에서 파일이나 텍스트 메모를 추가해 주세요.
+                  {isEn
+                    ? 'No notes queued yet. Add images, PDFs, or text memos on the left.'
+                    : '아직 넣은 필기가 없습니다. 왼쪽에서 파일이나 텍스트 메모를 추가해 주세요.'}
                 </p>
                 <p className="queue-empty-sub">
-                  여러 장을 넣으면 장마다 독립된 요약 시트를 만들고, 리뷰 단계에서 시안 5종 전환·개별 수정·PDF 통합을 고를 수 있습니다.
+                  {isEn
+                    ? 'Each file or PDF page becomes its own summary sheet. You can switch between 5 layouts, exclude pages, and merge into one PDF in Review.'
+                    : '여러 장을 넣으면 장마다 독립된 요약 시트를 만들고, 리뷰 단계에서 시안 5종 전환·개별 수정·PDF 통합을 고를 수 있습니다.'}
                 </p>
               </div>
             ) : (
@@ -401,32 +443,40 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
                   onClick={onGenerateSheets}
                 >
                   {isGenerating
-                    ? '요약 시트 생성 중...'
+                    ? isEn
+                      ? 'Generating sheets...'
+                      : '요약 시트 생성 중...'
                     : isImporting
-                      ? '파일 불러오는 중...'
+                      ? isEn
+                        ? 'Loading files...'
+                        : '파일 불러오는 중...'
                       : items.length > 0
-                        ? `요약 시트 ${items.length}장 뽑기`
-                        : '요약 시트 뽑기'}
+                        ? isEn
+                          ? `Generate ${items.length} Summary Sheet${items.length > 1 ? 's' : ''}`
+                          : `요약 시트 ${items.length}장 뽑기`
+                        : isEn
+                          ? 'Generate Summary Sheets'
+                          : '요약 시트 뽑기'}
                 </button>
 
               {!hasApiKey && (
                 <p className="helper-note">
-                  AI 모델이 아직 연결되지 않았습니다.{' '}
+                  {isEn ? 'No AI model connected yet. ' : 'AI 모델이 아직 연결되지 않았습니다. '}
                   <button type="button" className="text-link-btn" onClick={onOpenSettings}>
-                    모델 연결 설정 열기
+                    {isEn ? 'Open Model Settings' : '모델 연결 설정 열기'}
                   </button>
                 </p>
               )}
 
               <p className="helper-note">
-                키 연결 전에 화면부터 보고 싶다면{' '}
+                {isEn ? 'Want to explore first? ' : '키 연결 전에 화면부터 보고 싶다면 '}
                 <button
                   type="button"
                   className="text-link-btn"
                   onClick={onLoadSampleDeck}
                   disabled={isGenerating}
                 >
-                  샘플 필기 2장으로 5종 시안 체험하기
+                  {isEn ? 'Try 2 sample notes with all 5 layouts' : '샘플 필기 2장으로 5종 시안 체험하기'}
                 </button>
               </p>
             </div>
@@ -450,7 +500,7 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
             <div className="modal-header">
               <div>
                 <h2 id="theme-preview-modal-title" className="modal-title">
-                  시안 미리보기 · {selectedThemeMeta.name}
+                  {isEn ? `Layout Preview · ${selectedThemeMeta.name}` : `시안 미리보기 · ${selectedThemeMeta.name}`}
                 </h2>
                 <p className="field-help">{selectedThemeMeta.summary}</p>
               </div>
@@ -459,12 +509,12 @@ export const InputWorkspace: React.FC<InputWorkspaceProps> = ({
                 className="text-link-btn"
                 onClick={() => setIsPreviewModalOpen(false)}
               >
-                닫기
+                {isEn ? 'Close' : '닫기'}
               </button>
             </div>
 
-            <div className="theme-strip" role="radiogroup" aria-label="미리보기 시안 전환">
-              {SHEET_THEMES.map((theme) => {
+            <div className="theme-strip" role="radiogroup" aria-label={isEn ? 'Switch preview layout' : '미리보기 시안 전환'}>
+              {themes.map((theme) => {
                 const isActive = defaultTheme === theme.id;
                 return (
                   <button

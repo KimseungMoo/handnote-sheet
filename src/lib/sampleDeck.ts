@@ -1,5 +1,6 @@
 import { InputNoteItem, ReviewSheetItem, SheetThemeId, SummarySheetData } from '../types';
 import { DEFAULT_SHEET_THEME } from './themes';
+import { Locale } from './i18n';
 
 function svgToDataUrl(svg: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
@@ -92,7 +93,196 @@ const RAW_HANDNOTE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 4
   <text x="26" y="248" font-size="17" fill="#16263E" font-family="Gaegu, cursive">- 임베딩 = 숫자 배열 변환 -> 환각 ↓↓</text>
 </svg>`;
 
-export function createSampleReviewDeck(defaultTheme: SheetThemeId = DEFAULT_SHEET_THEME): ReviewSheetItem[] {
+const RAG_CONVERGE_DIAGRAM_SVG_EN = `<svg viewBox="0 0 680 230" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="rag-en-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#122033" />
+    </marker>
+    <marker id="rag-en-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#1B4FD8" />
+    </marker>
+  </defs>
+  <rect x="28" y="34" width="134" height="58" rx="4" fill="#FFFFFF" stroke="#122033" stroke-width="1.6" />
+  <text x="95" y="59" text-anchor="middle" font-size="14" font-weight="700" fill="#122033">Doc Chunking</text>
+  <text x="95" y="79" text-anchor="middle" font-size="12" fill="#4A5B70">Split with overlap</text>
+  <line x1="164" y1="63" x2="196" y2="63" stroke="#122033" stroke-width="1.6" marker-end="url(#rag-en-ink)" />
+  <ellipse cx="268" cy="63" rx="66" ry="30" fill="#EFF6FF" stroke="#1B4FD8" stroke-width="1.7" />
+  <text x="268" y="60" text-anchor="middle" font-size="14" font-weight="700" fill="#1B4FD8">Vector Index</text>
+  <text x="268" y="79" text-anchor="middle" font-size="11.5" fill="#4A5B70">Semantic vectors</text>
+
+  <rect x="28" y="140" width="134" height="54" rx="4" fill="#FEF9C3" stroke="#122033" stroke-width="1.6" />
+  <text x="95" y="164" text-anchor="middle" font-size="14" font-weight="700" fill="#122033">User Query</text>
+  <text x="95" y="183" text-anchor="middle" font-size="12" fill="#4A5B70">Top-K nearest search</text>
+
+  <path d="M 334 63 Q 354 63 358 96" fill="none" stroke="#1B4FD8" stroke-width="1.6" marker-end="url(#rag-en-acc)" />
+  <path d="M 164 167 L 340 167 Q 356 167 358 134" fill="none" stroke="#122033" stroke-width="1.6" marker-end="url(#rag-en-ink)" />
+
+  <rect x="364" y="78" width="140" height="72" rx="4" fill="#FFFFFF" stroke="#1B4FD8" stroke-width="1.8" />
+  <text x="434" y="108" text-anchor="middle" font-size="14.5" font-weight="700" fill="#122033">Prompt Merge</text>
+  <text x="434" y="131" text-anchor="middle" font-size="12" fill="#1B4FD8">Query + Grounded ctx</text>
+
+  <line x1="506" y1="114" x2="534" y2="114" stroke="#1B4FD8" stroke-width="1.8" marker-end="url(#rag-en-acc)" />
+  <path d="M 542 72 L 542 156" fill="none" stroke="#1B4FD8" stroke-width="2.4" />
+  <text x="554" y="106" font-size="15" font-weight="700" fill="#122033">Answer</text>
+  <text x="554" y="128" font-size="12" fill="#1B4FD8">Less hallucination</text>
+</svg>`;
+
+const HTTP_CACHE_BRANCH_DIAGRAM_SVG_EN = `<svg viewBox="0 0 680 230" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="http-en-ink" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#122033" />
+    </marker>
+    <marker id="http-en-acc" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 1 1 L 9 5 L 1 9 z" fill="#1B4FD8" />
+    </marker>
+  </defs>
+  <rect x="24" y="60" width="164" height="106" rx="4" fill="#FFFFFF" stroke="#122033" stroke-width="1.6" />
+  <text x="106" y="94" text-anchor="middle" font-size="15" font-weight="700" fill="#122033">Browser Cache</text>
+  <text x="106" y="118" text-anchor="middle" font-size="12" fill="#4A5B70">After max-age expires</text>
+  <text x="106" y="142" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1B4FD8">Send If-None-Match</text>
+
+  <line x1="190" y1="113" x2="278" y2="113" stroke="#1B4FD8" stroke-width="1.8" marker-end="url(#http-en-acc)" />
+  <text x="234" y="100" text-anchor="middle" font-size="12" fill="#4A5B70">ETag check</text>
+
+  <ellipse cx="356" cy="113" rx="68" ry="42" fill="#EFF6FF" stroke="#1B4FD8" stroke-width="1.7" />
+  <text x="356" y="108" text-anchor="middle" font-size="15" font-weight="700" fill="#1B4FD8">Origin Server</text>
+  <text x="356" y="130" text-anchor="middle" font-size="12" fill="#4A5B70">Compare file hash</text>
+
+  <path d="M 424 96 Q 466 64 504 62" fill="none" stroke="#1B4FD8" stroke-width="1.8" marker-end="url(#http-en-acc)" />
+  <text x="464" y="63" text-anchor="middle" font-size="12" font-weight="700" fill="#1B4FD8">Match</text>
+  <rect x="512" y="34" width="144" height="64" rx="4" fill="#FEF9C3" stroke="#122033" stroke-width="1.6" />
+  <text x="584" y="62" text-anchor="middle" font-size="15" font-weight="700" fill="#122033">304 Not Modified</text>
+  <text x="584" y="83" text-anchor="middle" font-size="12" fill="#4A5B70">Reuse cached body</text>
+
+  <path d="M 424 130 Q 466 162 504 164" fill="none" stroke="#122033" stroke-width="1.8" marker-end="url(#http-en-ink)" />
+  <text x="464" y="176" text-anchor="middle" font-size="12" font-weight="700" fill="#122033">Changed</text>
+  <rect x="512" y="132" width="144" height="64" rx="4" fill="#FFFFFF" stroke="#122033" stroke-width="1.6" />
+  <text x="584" y="160" text-anchor="middle" font-size="15" font-weight="700" fill="#122033">200 New Body</text>
+  <text x="584" y="181" text-anchor="middle" font-size="12" fill="#4A5B70">Send fresh ETag</text>
+</svg>`;
+
+export function createSampleReviewDeck(
+  defaultTheme: SheetThemeId = DEFAULT_SHEET_THEME,
+  locale: Locale = 'ko'
+): ReviewSheetItem[] {
+  if (locale === 'en') {
+    const enInput1: InputNoteItem = {
+      id: 'sample-in-1',
+      kind: 'image',
+      label: 'lecture_handnote_01.png',
+      imageDataUrl: svgToDataUrl(RAW_HANDNOTE_SVG),
+      sourceMeta: 'Apple Pencil note sample',
+    };
+    const enInput2: InputNoteItem = {
+      id: 'sample-in-2',
+      kind: 'text',
+      label: 'HTTP Cache & ETag Revalidation',
+      rawText: 'Browser caches asset until max-age expires. Then sends If-None-Match with ETag. Origin returns 304 if unchanged or 200 with fresh payload.',
+      sourceMeta: 'Text-only memo sample',
+    };
+
+    const enSheet1: SummarySheetData = {
+      title: 'RAG Retrieval Pipeline & Hallucination Control',
+      resolvedTopic: 'AI Systems',
+      topicInferred: true,
+      takeaway:
+        'RAG grounds model answers in retrieved external chunks instead of relying solely on frozen training weights.',
+      diagram: {
+        title: 'Query & Vector Index Convergence Flow',
+        caption: 'Shows how chunked documents and user queries merge into a grounded prompt.',
+        svg: RAG_CONVERGE_DIAGRAM_SVG_EN,
+      },
+      sections: [
+        {
+          cue: 'Chunk Sizing',
+          heading: 'Split documents without breaking context',
+          body: 'Oversized chunks dilute relevance while tiny fragments drop causal links. Paragraph-level splits with slight overlap preserve both precision and context.',
+          points: [
+            'Right-sized chunks improve the evidence passed to the model',
+            'Overlapping boundaries keep cross-sentence reasoning intact',
+          ],
+        },
+        {
+          cue: 'Vector Search',
+          heading: 'Retrieve evidence by semantic similarity',
+          body: 'Embedding text into high-dimensional coordinates lets the index surface relevant passages even when wording differs from the user query.',
+          points: [
+            'Fetches Top-K passages by meaning rather than exact keywords',
+            'Projects the user query into the same embedding space',
+          ],
+        },
+        {
+          cue: 'Prompt Grounding',
+          heading: 'Anchor generation to retrieved passages',
+          body: 'Combining the question with retrieved chunks constrains the response to up-to-date facts and reduces unsupported guesses.',
+          points: [
+            'Updates knowledge by re-indexing documents without retraining',
+            'Makes citations and source verification straightforward',
+          ],
+          isSupplement: true,
+        },
+      ],
+    };
+
+    const enSheet2: SummarySheetData = {
+      title: 'HTTP Cache Revalidation & 304 Branching',
+      resolvedTopic: 'Web Networking',
+      topicInferred: true,
+      takeaway:
+        'Even after max-age expires, ETag checks let browsers skip re-downloading unchanged files via HTTP 304.',
+      diagram: {
+        title: 'Conditional Request 304 / 200 Decision Flow',
+        caption: 'Auto-generated diagram from a text-only networking memo.',
+        svg: HTTP_CACHE_BRANCH_DIAGRAM_SVG_EN,
+      },
+      sections: [
+        {
+          cue: 'ETag Header',
+          heading: 'Validate cache freshness with a file fingerprint',
+          body: 'Instead of refetching the full payload immediately, the browser sends the stored ETag in If-None-Match to ask whether anything changed.',
+          points: [
+            'Matches current origin hash -> 304 Not Modified (no body transfer)',
+            'Hash changed -> 200 OK with updated file and new ETag',
+          ],
+        },
+        {
+          cue: 'Bandwidth Savings',
+          heading: 'Keep stale assets fast without risking outdated content',
+          body: 'Conditional revalidation balances freshness and latency, especially for large JS bundles and static documents.',
+          points: [
+            'Zero body transfer when assets are unchanged',
+            'Pairs cleanly with Cache-Control max-age policies',
+          ],
+        },
+      ],
+    };
+
+    return [
+      {
+        id: 'sample-sheet-1',
+        inputId: enInput1.id,
+        inputLabel: enInput1.label,
+        sourceItem: enInput1,
+        data: enSheet1,
+        theme: defaultTheme,
+        includeDiagram: true,
+        revisionPrompt: '',
+        status: 'ready',
+      },
+      {
+        id: 'sample-sheet-2',
+        inputId: enInput2.id,
+        inputLabel: enInput2.label,
+        sourceItem: enInput2,
+        data: enSheet2,
+        theme: defaultTheme,
+        includeDiagram: true,
+        revisionPrompt: '',
+        status: 'ready',
+      },
+    ];
+  }
+
   const input1: InputNoteItem = {
     id: 'sample-in-1',
     kind: 'image',

@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ExportFormat, ReviewSheetItem, SheetThemeId } from '../types';
-import { SHEET_THEMES, getSheetThemeMeta } from '../lib/themes';
+import { getLocalizedThemeMeta, getLocalizedThemes, Locale } from '../lib/i18n';
 import {
   buildPdfOutputs,
   buildPngOutputs,
@@ -14,6 +14,7 @@ import {
 import { NoteSheetView } from './NoteSheetView';
 
 interface ReviewWorkspaceProps {
+  locale: Locale;
   sheets: ReviewSheetItem[];
   activeSheetId: string;
   onSelectSheet: (id: string) => void;
@@ -28,6 +29,7 @@ interface ReviewWorkspaceProps {
 }
 
 export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
+  locale,
   sheets,
   activeSheetId,
   onSelectSheet,
@@ -54,6 +56,8 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
     setExportNotice('');
   }, [sheets, exportFormat, mergePdf]);
 
+  const isEn = locale === 'en';
+  const themes = useMemo(() => getLocalizedThemes(locale), [locale]);
   const activeSheet = sheets.find((s) => s.id === activeSheetId) || sheets[0];
   const activeIndex = sheets.findIndex((s) => s.id === activeSheet?.id);
   const includedSheets = sheets.filter((s) => !s.excluded);
@@ -65,21 +69,35 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
   }
 
   const getDownloadButtonLabel = (): string => {
-    if (isExporting) return '파일 준비 중...';
-    if (includedSheets.length === 0) return '내보낼 시트를 1장 이상 포함하세요';
+    if (isExporting) return isEn ? 'Preparing files...' : '파일 준비 중...';
+    if (includedSheets.length === 0) {
+      return isEn ? 'Include at least 1 sheet to export' : '내보낼 시트를 1장 이상 포함하세요';
+    }
     if (exportFormat === 'png') {
       return includedSheets.length > 1
-        ? `PNG 이미지 ${includedSheets.length}장 저장`
-        : 'PNG 이미지 저장';
+        ? isEn
+          ? `Save ${includedSheets.length} PNG Images`
+          : `PNG 이미지 ${includedSheets.length}장 저장`
+        : isEn
+          ? 'Save PNG Image'
+          : 'PNG 이미지 저장';
     }
     if (mergePdf) {
       return includedSheets.length > 1
-        ? `통합 PDF 1개로 저장 (${includedSheets.length}장)`
-        : 'PDF 문서 저장';
+        ? isEn
+          ? `Save Merged PDF (${includedSheets.length} pages)`
+          : `통합 PDF 1개로 저장 (${includedSheets.length}장)`
+        : isEn
+          ? 'Save PDF Document'
+          : 'PDF 문서 저장';
     }
     return includedSheets.length > 1
-      ? `개별 PDF ${includedSheets.length}개로 저장`
-      : 'PDF 문서 저장';
+      ? isEn
+        ? `Save ${includedSheets.length} Separate PDFs`
+        : `개별 PDF ${includedSheets.length}개로 저장`
+      : isEn
+        ? 'Save PDF Document'
+        : 'PDF 문서 저장';
   };
 
   const handleExport = async () => {
@@ -124,9 +142,15 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
     <main className="workspace-page review-page">
       <div className="review-top-row">
         <div className="review-title-block">
-          <h1 className="page-headline">시트별로 다듬고 최종 문서를 내려받으세요</h1>
+          <h1 className="page-headline">
+            {isEn
+              ? 'Review each sheet and export your final document'
+              : '시트별로 다듬고 최종 문서를 내려받으세요'}
+          </h1>
           <p className="page-subcopy">
-            각 시트마다 시각화 자료 포함 여부를 고르거나 수정 요청사항을 적어 해당 시트만 다시 생성할 수 있습니다.
+            {isEn
+              ? 'Switch layouts, toggle diagrams, exclude unwanted pages, or regenerate individual sheets with custom notes.'
+              : '각 시트마다 시각화 자료 포함 여부를 고르거나 수정 요청사항을 적어 해당 시트만 다시 생성할 수 있습니다.'}
           </p>
         </div>
 
@@ -135,12 +159,12 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
           className="text-link-btn"
           onClick={onBackToInput}
         >
-          원본 필기 더 넣기
+          {isEn ? 'Add more notes' : '원본 필기 더 넣기'}
         </button>
       </div>
 
       {sheets.length > 1 && (
-        <div className="sheet-tabs-bar" role="tablist" aria-label="생성된 요약 시트 목록">
+        <div className="sheet-tabs-bar" role="tablist" aria-label={isEn ? 'Generated summary sheets' : '생성된 요약 시트 목록'}>
           {sheets.map((item, idx) => {
             const isSelected = item.id === activeSheet.id;
             const tabClass = [
@@ -161,16 +185,30 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                 >
                   <span className="sheet-tab-num">{idx + 1}.</span>
                   <span className="sheet-tab-name">{item.data.title}</span>
-                  {item.excluded && <span className="sheet-tab-excluded-tag">제외</span>}
+                  {item.excluded && (
+                    <span className="sheet-tab-excluded-tag">{isEn ? 'Skipped' : '제외'}</span>
+                  )}
                 </button>
                 <button
                   type="button"
                   className={item.excluded ? 'sheet-tab-toggle is-excluded' : 'sheet-tab-toggle'}
-                  title={item.excluded ? '이 페이지 다시 포함' : '이 페이지 저장에서 제외'}
+                  title={
+                    item.excluded
+                      ? isEn
+                        ? 'Include this page again'
+                        : '이 페이지 다시 포함'
+                      : isEn
+                        ? 'Exclude this page from export'
+                        : '이 페이지 저장에서 제외'
+                  }
                   aria-label={
                     item.excluded
-                      ? `${idx + 1}번 페이지 다시 포함`
-                      : `${idx + 1}번 페이지 저장에서 제외`
+                      ? isEn
+                        ? `Include page ${idx + 1}`
+                        : `${idx + 1}번 페이지 다시 포함`
+                      : isEn
+                        ? `Exclude page ${idx + 1}`
+                        : `${idx + 1}번 페이지 저장에서 제외`
                   }
                   onClick={() => onToggleExcludeSheet(item.id, !item.excluded)}
                 >
@@ -188,18 +226,22 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
             <div className="control-pair control-pair-theme">
               <div className="theme-control-header">
                 <span className="control-label">
-                  시트 양식 ({getSheetThemeMeta(activeSheet.theme).name})
+                  {isEn
+                    ? `Sheet Layout (${getLocalizedThemeMeta(activeSheet.theme, locale).name})`
+                    : `시트 양식 (${getLocalizedThemeMeta(activeSheet.theme, locale).name})`}
                 </span>
                 <button
                   type="button"
                   className="text-link-btn"
                   onClick={() => onApplyThemeToAll(activeSheet.theme)}
                 >
-                  전체 시트({sheets.length}장)에 이 양식 적용
+                  {isEn
+                    ? `Apply to all (${sheets.length})`
+                    : `전체 시트(${sheets.length}장)에 이 양식 적용`}
                 </button>
               </div>
-              <div className="theme-switcher-row" role="radiogroup" aria-label="이 시트의 요약 양식 선택">
-                {SHEET_THEMES.map((themeMeta) => {
+              <div className="theme-switcher-row" role="radiogroup" aria-label={isEn ? 'Choose layout for this sheet' : '이 시트의 요약 양식 선택'}>
+                {themes.map((themeMeta) => {
                   const isCurrent = activeSheet.theme === themeMeta.id;
                   return (
                     <button
@@ -219,8 +261,8 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
             </div>
 
             <div className="control-pair">
-              <span className="control-label">시각화 자료</span>
-              <div className="radio-segment is-diagram-seg" role="radiogroup" aria-label="이 시트의 시각화 자료 표시 여부">
+              <span className="control-label">{isEn ? 'Visual Diagram' : '시각화 자료'}</span>
+              <div className="radio-segment is-diagram-seg" role="radiogroup" aria-label={isEn ? 'Toggle visual diagram' : '이 시트의 시각화 자료 표시 여부'}>
                 <label className={activeSheet.includeDiagram ? 'radio-seg-item is-checked' : 'radio-seg-item'}>
                   <input
                     type="radio"
@@ -228,7 +270,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                     checked={activeSheet.includeDiagram}
                     onChange={() => onToggleIncludeDiagram(activeSheet.id, true)}
                   />
-                  <span>표시</span>
+                  <span>{isEn ? 'Show' : '표시'}</span>
                 </label>
                 <label className={!activeSheet.includeDiagram ? 'radio-seg-item is-checked' : 'radio-seg-item'}>
                   <input
@@ -237,13 +279,13 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                     checked={!activeSheet.includeDiagram}
                     onChange={() => onToggleIncludeDiagram(activeSheet.id, false)}
                   />
-                  <span>숨김</span>
+                  <span>{isEn ? 'Hide' : '숨김'}</span>
                 </label>
               </div>
             </div>
 
             <div className="control-pair">
-              <span className="control-label">이 시트 저장</span>
+              <span className="control-label">{isEn ? 'Export Status' : '이 시트 저장'}</span>
               <button
                 type="button"
                 aria-pressed={!activeSheet.excluded}
@@ -255,12 +297,20 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                 onClick={() => onToggleExcludeSheet(activeSheet.id, !activeSheet.excluded)}
               >
                 <span className="sheet-save-pill-dot" aria-hidden="true" />
-                <span>{activeSheet.excluded ? '저장에서 제외됨 · 클릭해 복원' : '저장에 포함됨 · 제외하기'}</span>
+                <span>
+                  {activeSheet.excluded
+                    ? isEn
+                      ? 'Excluded · Click to restore'
+                      : '저장에서 제외됨 · 클릭해 복원'
+                    : isEn
+                      ? 'Included · Exclude page'
+                      : '저장에 포함됨 · 제외하기'}
+                </span>
               </button>
             </div>
 
             <div className="control-pair">
-              <span className="control-label">원본 필기 나란히 보기</span>
+              <span className="control-label">{isEn ? 'Compare Original' : '원본 필기 나란히 보기'}</span>
               <button
                 type="button"
                 role="switch"
@@ -292,13 +342,17 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
             <div className={activeSheet.excluded ? 'sheet-paper-frame is-excluded' : 'sheet-paper-frame'}>
               {activeSheet.excluded && (
                 <div className="sheet-excluded-banner" role="status">
-                  <span>이 시트는 최종 저장(PDF·PNG)에서 제외되었습니다.</span>
+                  <span>
+                    {isEn
+                      ? 'This page is excluded from the final export (PDF/PNG).'
+                      : '이 시트는 최종 저장(PDF·PNG)에서 제외되었습니다.'}
+                  </span>
                   <button
                     type="button"
                     className="text-link-btn"
                     onClick={() => onToggleExcludeSheet(activeSheet.id, false)}
                   >
-                    다시 포함하기
+                    {isEn ? 'Restore page' : '다시 포함하기'}
                   </button>
                 </div>
               )}
@@ -313,17 +367,23 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
           </div>
         </section>
 
-        <aside className="review-sidebar" aria-label="시트 수정 및 저장 설정">
+        <aside className="review-sidebar" aria-label={isEn ? 'Regenerate and Export' : '시트 수정 및 저장 설정'}>
           <div className="sidebar-section">
-            <h2 className="sidebar-heading">이 시트 다시 생성</h2>
+            <h2 className="sidebar-heading">{isEn ? 'Regenerate This Sheet' : '이 시트 다시 생성'}</h2>
             <label htmlFor="revision-input" className="field-label">
-              요청사항 (비워 두면 더 나은 구성으로 재정리)
+              {isEn
+                ? 'Revision notes (leave blank to refine layout)'
+                : '요청사항 (비워 두면 더 나은 구성으로 재정리)'}
             </label>
             <textarea
               id="revision-input"
               className="text-area"
               rows={3}
-              placeholder="예: 용어 비교 표 느낌의 도식으로 바꾸고 예시를 하나 더 넣어 줘"
+              placeholder={
+                isEn
+                  ? 'e.g. Use a comparison diagram and add one concrete example'
+                  : '예: 용어 비교 표 느낌의 도식으로 바꾸고 예시를 하나 더 넣어 줘'
+              }
               value={activeSheet.revisionPrompt}
               onChange={(e) => onChangeRevisionPrompt(activeSheet.id, e.target.value)}
               disabled={activeSheet.status === 'regenerating'}
@@ -343,8 +403,12 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                 onClick={() => void onRegenerateSheet(activeSheet.id)}
               >
                 {activeSheet.status === 'regenerating'
-                  ? '시트 다시 쓰는 중...'
-                  : '이 시트만 다시 생성'}
+                  ? isEn
+                    ? 'Regenerating...'
+                    : '시트 다시 쓰는 중...'
+                  : isEn
+                    ? 'Regenerate This Sheet'
+                    : '이 시트만 다시 생성'}
               </button>
 
               {activeSheet.previousData && (
@@ -354,7 +418,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                   disabled={activeSheet.status === 'regenerating'}
                   onClick={() => onRestorePreviousSheet(activeSheet.id)}
                 >
-                  이전 결과로 되돌리기
+                  {isEn ? 'Restore previous' : '이전 결과로 되돌리기'}
                 </button>
               )}
             </div>
@@ -363,13 +427,15 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
           <div className="sidebar-divider" />
 
           <div className="sidebar-section">
-            <h2 className="sidebar-heading">최종 리뷰 후 다운로드</h2>
+            <h2 className="sidebar-heading">{isEn ? 'Export After Review' : '최종 리뷰 후 다운로드'}</h2>
 
             {sheets.length > 1 && (
               <div className="field-block">
                 <div className="export-pages-header">
                   <span className="field-label">
-                    저장할 페이지 ({includedSheets.length}/{sheets.length})
+                    {isEn
+                      ? `Pages to Export (${includedSheets.length}/${sheets.length})`
+                      : `저장할 페이지 (${includedSheets.length}/${sheets.length})`}
                   </span>
                   {excludedCount > 0 && (
                     <button
@@ -381,11 +447,11 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                         });
                       }}
                     >
-                      전체 포함
+                      {isEn ? 'Include all' : '전체 포함'}
                     </button>
                   )}
                 </div>
-                <ul className="export-page-checklist" aria-label="저장할 페이지 선택">
+                <ul className="export-page-checklist" aria-label={isEn ? 'Select pages to export' : '저장할 페이지 선택'}>
                   {sheets.map((item, idx) => (
                     <li key={`chk-${item.id}`} className="export-page-check-item">
                       <label className={item.excluded ? 'export-page-check-label is-excluded' : 'export-page-check-label'}>
@@ -404,8 +470,8 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
             )}
 
             <div className="field-block">
-              <span className="field-label">저장 형식</span>
-              <div className="radio-segment is-full" role="radiogroup" aria-label="다운로드 형식 선택">
+              <span className="field-label">{isEn ? 'Format' : '저장 형식'}</span>
+              <div className="radio-segment is-full" role="radiogroup" aria-label={isEn ? 'Export format' : '다운로드 형식 선택'}>
                 <label className={exportFormat === 'pdf' ? 'radio-seg-item is-checked' : 'radio-seg-item'}>
                   <input
                     type="radio"
@@ -413,7 +479,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                     checked={exportFormat === 'pdf'}
                     onChange={() => setExportFormat('pdf')}
                   />
-                  <span>PDF 문서</span>
+                  <span>{isEn ? 'PDF Document' : 'PDF 문서'}</span>
                 </label>
                 <label className={exportFormat === 'png' ? 'radio-seg-item is-checked' : 'radio-seg-item'}>
                   <input
@@ -422,7 +488,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                     checked={exportFormat === 'png'}
                     onChange={() => setExportFormat('png')}
                   />
-                  <span>PNG 이미지</span>
+                  <span>{isEn ? 'PNG Image' : 'PNG 이미지'}</span>
                 </label>
               </div>
             </div>
@@ -430,13 +496,21 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
             {exportFormat === 'pdf' && (
               <div className="merge-option-row">
                 <div className="merge-option-copy">
-                  <span className="merge-option-title">하나의 PDF로 통합</span>
+                  <span className="merge-option-title">
+                    {isEn ? 'Merge into one PDF' : '하나의 PDF로 통합'}
+                  </span>
                   <span className="merge-option-desc">
                     {includedSheets.length === 0
-                      ? '저장할 시트가 모두 제외되어 있습니다.'
+                      ? isEn
+                        ? 'All pages are currently excluded.'
+                        : '저장할 시트가 모두 제외되어 있습니다.'
                       : mergePdf
-                        ? `포함된 시트 ${includedSheets.length}장을 PDF 파일 1개로 묶어 저장합니다.${excludedCount > 0 ? ` (${excludedCount}장 제외됨)` : ''}`
-                        : `포함된 시트 ${includedSheets.length}장을 각각의 PDF 파일 ${includedSheets.length}개로 나눠 저장합니다.${excludedCount > 0 ? ` (${excludedCount}장 제외됨)` : ''}`}
+                        ? isEn
+                          ? `Saves ${includedSheets.length} included page(s) into 1 PDF.${excludedCount > 0 ? ` (${excludedCount} excluded)` : ''}`
+                          : `포함된 시트 ${includedSheets.length}장을 PDF 파일 1개로 묶어 저장합니다.${excludedCount > 0 ? ` (${excludedCount}장 제외됨)` : ''}`
+                        : isEn
+                          ? `Saves ${includedSheets.length} separate PDF files.${excludedCount > 0 ? ` (${excludedCount} excluded)` : ''}`
+                          : `포함된 시트 ${includedSheets.length}장을 각각의 PDF 파일 ${includedSheets.length}개로 나눠 저장합니다.${excludedCount > 0 ? ` (${excludedCount}장 제외됨)` : ''}`}
                   </span>
                 </div>
                 <button
