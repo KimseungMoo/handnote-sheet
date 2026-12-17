@@ -220,7 +220,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
 
             <div className="control-pair">
               <span className="control-label">시각화 자료</span>
-              <div className="radio-segment" role="radiogroup" aria-label="이 시트의 시각화 자료 포함 여부">
+              <div className="radio-segment is-diagram-seg" role="radiogroup" aria-label="이 시트의 시각화 자료 표시 여부">
                 <label className={activeSheet.includeDiagram ? 'radio-seg-item is-checked' : 'radio-seg-item'}>
                   <input
                     type="radio"
@@ -228,7 +228,7 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                     checked={activeSheet.includeDiagram}
                     onChange={() => onToggleIncludeDiagram(activeSheet.id, true)}
                   />
-                  <span>포함</span>
+                  <span>표시</span>
                 </label>
                 <label className={!activeSheet.includeDiagram ? 'radio-seg-item is-checked' : 'radio-seg-item'}>
                   <input
@@ -237,33 +237,26 @@ export const ReviewWorkspace: React.FC<ReviewWorkspaceProps> = ({
                     checked={!activeSheet.includeDiagram}
                     onChange={() => onToggleIncludeDiagram(activeSheet.id, false)}
                   />
-                  <span>제외</span>
+                  <span>숨김</span>
                 </label>
               </div>
             </div>
 
             <div className="control-pair">
               <span className="control-label">이 시트 저장</span>
-              <div className="radio-segment" role="radiogroup" aria-label="이 시트의 최종 내보내기 포함 여부">
-                <label className={!activeSheet.excluded ? 'radio-seg-item is-checked' : 'radio-seg-item'}>
-                  <input
-                    type="radio"
-                    name={`exclude-${activeSheet.id}`}
-                    checked={!activeSheet.excluded}
-                    onChange={() => onToggleExcludeSheet(activeSheet.id, false)}
-                  />
-                  <span>포함</span>
-                </label>
-                <label className={activeSheet.excluded ? 'radio-seg-item is-checked' : 'radio-seg-item'}>
-                  <input
-                    type="radio"
-                    name={`exclude-${activeSheet.id}`}
-                    checked={Boolean(activeSheet.excluded)}
-                    onChange={() => onToggleExcludeSheet(activeSheet.id, true)}
-                  />
-                  <span>제외</span>
-                </label>
-              </div>
+              <button
+                type="button"
+                aria-pressed={!activeSheet.excluded}
+                className={
+                  activeSheet.excluded
+                    ? 'sheet-save-pill is-excluded'
+                    : 'sheet-save-pill is-included'
+                }
+                onClick={() => onToggleExcludeSheet(activeSheet.id, !activeSheet.excluded)}
+              >
+                <span className="sheet-save-pill-dot" aria-hidden="true" />
+                <span>{activeSheet.excluded ? '저장에서 제외됨 · 클릭해 복원' : '저장에 포함됨 · 제외하기'}</span>
+              </button>
             </div>
 
             <div className="control-pair">
