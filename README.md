@@ -12,7 +12,7 @@
 
 <br />
 
-![Handnote Sheet input workspace and live 5-theme preview](docs/images/01-input-workspace.png)
+![Handnote Sheet input workspace and live 5-theme preview](docs/images/en/01-input-workspace.png)
 
 </div>
 
@@ -37,13 +37,13 @@ Quick notes written on an iPad or paper are fast to capture, but hard to review 
       <strong>Review Workspace (v1 Fountain Pen Notes)</strong><br />
       <sub>Cornell cue margin, auto-generated SVG diagram, one-click tab exclude, and export page checklist</sub>
       <br /><br />
-      <img src="docs/images/03-review-v1.png" alt="Review workspace in v1 Fountain Pen theme" />
+      <img src="docs/images/en/03-review-v1.png" alt="Review workspace in v1 Fountain Pen theme" />
     </td>
     <td width="50%">
       <strong>Review Workspace (v5 iPad Dark Slate)</strong><br />
       <sub>Dark slate theme tuned for evening review on iPad, showing an excluded page state</sub>
       <br /><br />
-      <img src="docs/images/04-review-v5.png" alt="Review workspace in v5 Dark Slate theme" />
+      <img src="docs/images/en/04-review-v5.png" alt="Review workspace in v5 Dark Slate theme" />
     </td>
   </tr>
   <tr>
@@ -51,7 +51,7 @@ Quick notes written on an iPad or paper are fast to capture, but hard to review 
       <strong>Flexible Model Connection (Subscription CLIs + API Keys)</strong><br />
       <sub>Switch freely between local subscription CLIs (Antigravity, Claude, Codex) and browser API keys (Gemini, Claude, OpenAI-compatible)</sub>
       <br /><br />
-      <img src="docs/images/02-model-settings.png" alt="AI model connection settings modal" />
+      <img src="docs/images/en/02-model-settings.png" alt="AI model connection settings modal" />
     </td>
   </tr>
 </table>
@@ -118,7 +118,7 @@ To update later, run `git pull && bash install.sh`.
 
 Run Handnote Sheet on your Mac and open it from your iPad on the same [Tailscale](https://tailscale.com/) account. Adding it to your Home Screen launches it full-screen like a native iPad app.
 
-![3-step guide to add Handnote Sheet to iPad Home Screen via Safari](docs/images/05-ipad-home-guide.svg)
+![3-step guide to add Handnote Sheet to iPad Home Screen via Safari](docs/images/en/05-ipad-home-guide.svg)
 
 1. **Find your Mac's Tailscale IP**: Run `tailscale ip -4` on your Mac (e.g. `100.x.x.x`). MagicDNS (`http://<hostname>.ts.net:18765/`) also works.
 2. **Open in iPad Safari**: Visit `http://<Mac-Tailscale-IP>:18765/`.
